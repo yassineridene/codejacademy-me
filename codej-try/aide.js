@@ -9,7 +9,7 @@
     { m: 'Fin', s: 'Début … Fin', r: 'Termine le programme ou le module.' },
     { m: 'Ecrire', re: 'ecrire', s: 'Ecrire("Message", Objet)', r: 'Affiche, puis va à la ligne. Pour rester sur la ligne : Ecrire(x, " ") ou Ecrire(x, end="-").', f: 1, py: 'print afficher' },
     { m: 'Ecrire_nl', re: 'ecrire_nl', s: 'Ecrire_nl("Message", Objet)', r: 'Affiche, puis va à la ligne (comme Ecrire).', f: 1 },
-    { m: 'Lire', s: 'Lire(Objet)   ou   Lire(f, Objet)', r: 'Demande une valeur au clavier, ou la lit dans le fichier f.', f: 1, py: 'input saisir' },
+    { m: 'Lire', s: 'Lire(Objet)', r: 'Demande une valeur au clavier.', f: 1, py: 'input saisir' },
     { m: 'Si', s: 'Si Condition Alors … Sinon … FinSi', r: 'Exécute un traitement seulement si la condition est vraie.', py: 'if' },
     { m: 'Alors', s: 'Si Condition Alors', r: 'Se place après la condition du Si.', py: 'then' },
     { m: 'Sinon', s: 'Si Condition Alors … Sinon … FinSi', r: 'Traitement si la condition est fausse.', py: 'else' },
@@ -52,12 +52,7 @@
     { m: 'Entier', s: 'n : Entier', r: 'Type des nombres sans virgule.', ty: 1 }, { m: 'Réel', re: 'reel', s: 'x : Réel', r: 'Type des nombres à virgule.', ty: 1 },
     { m: 'Booléen', re: 'booleen', s: 'ok : Booléen', r: 'Type qui vaut Vrai ou Faux.', ty: 1 }, { m: 'Caractère', re: 'caractere', s: 'c : Caractère', r: 'Type d\'un seul caractère.', ty: 1 },
     { m: 'Chaîne', re: 'chaine', s: 'ch : Chaîne', r: 'Type d\'un texte.', ty: 1 },
-    { m: 'Ouvrir', s: 'Ouvrir("nom_du_fichier", f, "mode")', r: 'Ouvre un fichier. Texte : "r" lire, "w" créer, "a" ajouter. Données : "rb", "wb", "ab".', f: 1, py: 'open' },
-    { m: 'Fermer', s: 'Fermer(f)', r: 'Ferme le fichier.', f: 1, py: 'close' },
-    { m: 'Lire_ligne', re: 'lire_ligne', s: 'Lire_ligne(f, ch)', r: 'Lit une ligne d\'un fichier texte, avec son retour à la ligne.', f: 1, py: 'readline' },
-    { m: 'Fin_fichier', re: 'fin_fichier', s: 'Tant que NON Fin_fichier(f) Faire', r: 'Vrai quand tout le fichier est lu.', f: 1, py: 'eof' },
     { m: 'Enregistrement', s: 'Eleve = Enregistrement … Fin', r: 'Regroupe des champs. Se déclare dans le TDNT. Un champ s\'écrit e.nom.', py: 'dict record' },
-    { m: 'Fichier', s: 'Fiche = Fichier de Eleve', r: 'Fichier de données, déclaré dans le TDNT. Un fichier texte se choisit dans le TDO.', py: 'file' },
     { m: 'Constante', s: 'TDO : PI | Constante = 3.14', r: 'Objet dont la valeur ne change pas. Se déclare dans le TDO, jamais avec ←.', py: 'const' },
     { m: 'Tableau', s: 'Tab = Tableau de 20 Entier', r: 'Se déclare dans le TDNT, puis se choisit dans le TDO.', py: 'array list' }
   ];
@@ -140,8 +135,6 @@
     for (const m of src.matchAll(/(?<![\p{L}\d_])lire\s*\(([^)\n]*)\)/giu)) for (const x of m[1].split(',')) { const k = new RegExp(`^\\s*(${W})`, 'u').exec(x); if (k) r.add(k[1]); }
     for (const m of src.matchAll(new RegExp(`(?<![\\p{L}\\d_])pour\\s+(${W})\\s+de`, 'giu'))) r.add(m[1]);
     for (const m of src.matchAll(/(?:fonction|proc[ée]dure)\s+[\p{L}\d_]+\s*\(([^)\n]*)\)/giu)) for (const x of m[1].split(',')) { const k = new RegExp(`^\\s*@?\\s*(${W})`, 'u').exec(x); if (k) r.add(k[1]); }
-    for (const m of src.matchAll(new RegExp(`(?<![\\p{L}\\d_])ouvrir\\s*\\([^\\n]*?,\\s*(${W})\\s*,`, 'giu'))) r.add(m[1]);
-    for (const m of src.matchAll(new RegExp(`(?<![\\p{L}\\d_])lire(?:_ligne)?\\s*\\(\\s*${W}\\s*,\\s*(${W})`, 'giu'))) r.add(m[1]);
     return r;
   }
   const modules = src => new Set([...src.matchAll(/(?:fonction|proc[ée]dure)\s+([\p{L}\d_]+)\s*\(/giu)].map(m => m[1]));

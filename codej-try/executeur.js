@@ -5,49 +5,27 @@
   'use strict';
   const STOP = '\u0000stop', CONTINUER = '\u0000continuer';
   const PY = `
-import ast, asyncio, inspect, io, json, numbers, os, pickle, re, sys, time
+import ast, asyncio, builtins, inspect, json, numbers, sys, time
 class _Arret(BaseException): pass
 class _Trop(BaseException): pass
-class _Charge(pickle.Unpickler):
-    def find_class(self, module, nom):
-        raise pickle.UnpicklingError("contenu refusé")
-def _load(f):
-    return _Charge(f).load()
-def _simple(v):
-    if hasattr(v, "tolist"):
-        v = v.tolist()
-    if isinstance(v, dict):
-        return {k: _simple(e) for k, e in v.items()}
-    if isinstance(v, list):
-        return [_simple(e) for e in v]
-    return v
-def _dump(v, f):
-    pickle.dump(_simple(v), f)
-def _texte(v): # 12.0 reste 12.0 à l'affichage
-    return str(v) if isinstance(v, float) else v
-def _contenu(donnees):
-    f, r = io.BytesIO(donnees), []
-    try:
-        while len(r) < 200:
-            v = _simple(_load(f))
-            r.append({k: _texte(e) for k, e in v.items()} if isinstance(v, dict) else _texte(v))
-    except EOFError:
-        return json.dumps(r)
-    except Exception:
-        return ""
-    return json.dumps(r)
-def _fin(f):
-    p = f.tell()
-    c = f.read(1)
-    f.seek(p)
-    return not c
+# Seulement ce que produit le traducteur : ni fichiers, ni Internet, ni accès à la page.
+def _importer(nom, *a):
+    if nom not in ("math", "random", "numpy"):
+        raise ImportError(nom)
+    return __import__(nom, *a)
+_PERMIS = {n: getattr(builtins, n) for n in ("abs", "bool", "chr", "dict", "float", "int", "len", "object", "ord", "range", "round", "str")}
+_PERMIS["__import__"] = _importer
+class _Refus(Exception): pass
+# Dernier contrôle avant l'exécution, même si le traducteur laissait passer quelque chose.
+def _controler(src):
+    arbre = ast.parse(src, "<algo>")
+    for n in ast.walk(arbre):
+        if isinstance(n, ast.Attribute) and n.attr not in ("find", "isdecimal", "upper", "copy") \
+           or isinstance(n, ast.ImportFrom) and (n.module, [a.name for a in n.names]) not in (("math", ["sqrt"]), ("random", ["randint"]), ("numpy", ["array"])) \
+           or isinstance(n, (ast.Import, ast.ClassDef, ast.Lambda, ast.MatchClass, ast.Try, ast.With, ast.Global, ast.Nonlocal)):
+            raise _Refus()
+    return arbre
 async def _executer(src, hote):
-    ouverts = []
-    def _open(nom, mode="r"):
-        nom = re.split(r"[\\\\/]", str(nom))[-1]
-        f = open("/fichiers/" + nom, mode) if "b" in mode else open("/fichiers/" + nom, mode, encoding="utf-8")
-        ouverts.append(f)
-        return f
     etat = [0, time.perf_counter()]
     noter = getattr(hote, "noter", None) # correction automatique : nombre ou texte ?
     def _print(*a, sep=" ", end="\\n"):
@@ -74,8 +52,6 @@ async def _executer(src, hote):
             return {"tab": [_valeur(e) for e in v[:100]], "n": len(v)}
         if isinstance(v, dict):
             return {"rec": {k: _valeur(e) for k, e in v.items()}}
-        if isinstance(v, io.IOBase):
-            return "fermé" if v.closed else "ouvert, mode " + v.mode
         if isinstance(v, bool):
             return "Vrai" if v else "Faux"
         if isinstance(v, str):
@@ -91,7 +67,7 @@ async def _executer(src, hote):
         while f and len(pile) < 12:
             if f.f_code.co_filename == "<algo>":
                 pile.append({"nom": f.f_code.co_name, "vars": {k: _valeur(v) for k, v in dict(f.f_locals).items()
-                    if not k.startswith("__") and (hasattr(v, "tolist") or isinstance(v, (int, float, str, dict, io.IOBase)))}})
+                    if not k.startswith("__") and (hasattr(v, "tolist") or isinstance(v, (int, float, str, dict)))}})
             f = f.f_back
         r = await hote.pas(ligne, condition, json.dumps(pile))
         if r == "\\0stop":
@@ -103,10 +79,9 @@ async def _executer(src, hote):
     async def _c(ligne, v):
         await _arreter_sur(ligne, "vraie" if v else "fausse", sys._getframe(1))
         return v
-    g = {"__name__": "__main__", "print": _print, "_lire": _lire, "_t": _t, "_p": _p, "_c": _c,
-         "open": _open, "load": _load, "dump": _dump, "_fin": _fin}
+    g = {"__name__": "__main__", "__builtins__": _PERMIS, "print": _print, "_lire": _lire, "_t": _t, "_p": _p, "_c": _c}
     try:
-        r = eval(compile(src, "<algo>", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT), g)
+        r = eval(compile(_controler(src), "<algo>", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT), g)
         if inspect.iscoroutine(r):
             await r
         return json.dumps(["ok", "", 0])
@@ -117,9 +92,6 @@ async def _executer(src, hote):
                 ligne = tb.tb_lineno
             tb = tb.tb_next
         return json.dumps([type(e).__name__, str(e), ligne])
-    finally:
-        for f in ouverts:
-            f.close()
 _executer
 `;
   function expliquer(type, msg) {
@@ -129,37 +101,23 @@ _executer
     if (type === 'ValueError' && /to float/.test(msg)) return `Un nombre était attendu, mais le texte reçu est ${msg.split(': ').pop()}.`;
     if (type === 'ValueError' && /math domain|nonnegative/.test(msg)) return "Racine carrée d'un nombre négatif : c'est impossible.";
     if (type === 'ValueError' && /empty range/.test(msg)) return 'Aléa(a, b) : a doit être inférieur ou égal à b.';
-    if (type === 'FileNotFoundError') return `Le fichier ${(/'\/fichiers\/(.*)'$/.exec(msg) || [])[1] || ''} n'existe pas. Crée-le d'abord avec le mode "w" ou "wb", ou ajoute-le dans « Fichiers ».`;
-    if (type === 'IsADirectoryError') return 'Donne un nom au fichier, par exemple "notes.txt".';
-    if (type === 'UnsupportedOperation') return /writ/.test(msg) ? 'Ce fichier est ouvert en lecture : on ne peut pas écrire dedans.' : 'Ce fichier est ouvert en écriture : on ne peut pas le lire.';
-    if (type === 'EOFError') return "Lecture après la fin du fichier : teste « Tant que NON Fin_fichier(f) » avant de lire.";
-    if (type === 'UnpicklingError' || type === 'UnicodeDecodeError') return "Le contenu de ce fichier n'a pas le format attendu : fichier texte et fichier de données ne se lisent pas de la même façon.";
-    if (type === 'ValueError' && /closed file/.test(msg)) return 'Ce fichier est fermé : ouvre-le avant de lire ou d\'écrire.';
     if (type === 'NameError' || type === 'UnboundLocalError') return `Un objet est utilisé avant d'avoir reçu une valeur : ${(/'(.+?)'/.exec(msg) || [])[1] || ''}.`;
     if (type === 'RecursionError') return "La fonction s'appelle elle-même sans jamais s'arrêter : vérifie le cas d'arrêt.";
     if (type === 'TypeError') return 'Les types ne vont pas ensemble : vérifie le TDO. (Python : ' + msg + ')';
+    if (type === '_Refus') return "Ce programme contient une instruction qui n'est pas autorisée dans Codej Try.";
     if (type === '_Trop') return "Trop d'affichage : la boucle ne s'arrête peut-être jamais.";
     return `${type} : ${msg}`;
   }
   async function executer(pyodide, exec, hote) {
     if (exec.numpy) await pyodide.loadPackage('numpy', { messageCallback() {} });
-    const f = pyodide.runPython(PY), FS = pyodide.FS, dossier = '/fichiers', F = hote.fichiers || new Map();
-    if (!FS.analyzePath(dossier).exists) FS.mkdir(dossier);
-    const noms = () => FS.readdir(dossier).filter(n => n !== '.' && n !== '..');
-    for (const n of noms()) FS.unlink(dossier + '/' + n);
-    for (const [n, d] of F) FS.writeFile(dossier + '/' + n, d);
+    const f = pyodide.runPython(PY);
     try {
       const [type, msg, l] = JSON.parse(await f(exec.code, hote));
       if (type === 'ok') return { fin: 'ok' };
       if (type === '_Arret') return { fin: 'arret' };
       return { fin: 'erreur', message: expliquer(type, msg), ligne: exec.carte[l - 1] || 0 };
-    } finally { f.destroy(); F.clear(); for (const n of noms()) F.set(n, FS.readFile(dossier + '/' + n)); }
+    } finally { f.destroy(); }
   }
-  // Éléments d'un fichier de données, ou null si son format est inconnu
-  function contenu(pyodide, donnees) {
-    pyodide.runPython(PY); const f = pyodide.globals.get('_contenu'), d = pyodide.toPy(donnees);
-    try { const r = f(d); return r ? JSON.parse(r) : null; } finally { f.destroy(); d.destroy(); }
-  }
-  const api = { executer, contenu, STOP, CONTINUER };
+  const api = { executer, STOP, CONTINUER };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Executeur = api;
 })(typeof self !== 'undefined' ? self : this);

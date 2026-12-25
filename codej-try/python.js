@@ -4,7 +4,9 @@
   const T = typeof module !== 'undefined' && module.exports ? require('./traducteur.js') : root.Traducteur;
   class ErreurPy extends Error { constructor(m, l) { super(m); this.ligne = l; } }
   const KW = new Set('False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(' '));
-  const HORS = { break: '« break » est hors programme : utilise la condition de la boucle.', continue: '« continue » est hors programme : utilise un « if ».', class: '« class » est hors programme.', lambda: '« lambda » est hors programme.', global: '« global » est hors programme : passe la valeur en paramètre.', with: '« with » n\'est pas pris en charge.', None: '« None » n\'existe pas en algorithme.', is: 'Utilise « == » à la place de « is ».', del: '« del » est hors programme.', raise: '« raise » est hors programme.', assert: '« assert » est hors programme.' };
+  const HORS = { break: '« break » est hors programme : utilise la condition de la boucle.', continue: '« continue » est hors programme : utilise un « if ».', class: '« class » est hors programme.', lambda: '« lambda » est hors programme.', global: '« global » est hors programme : passe la valeur en paramètre.', with: '« with » est hors programme.', None: '« None » n\'existe pas en algorithme.', is: 'Utilise « == » à la place de « is ».', del: '« del » est hors programme.', raise: '« raise » est hors programme.', assert: '« assert » est hors programme.', try: '« try » est hors programme.', except: '« except » est hors programme.' };
+
+  const FICHIERS = ['open', 'close', 'read', 'readline', 'readlines', 'write', 'writelines', 'seek', 'tell'];
 
   // ---------- Analyse lexicale ----------
   function lexer(src) {
@@ -157,7 +159,7 @@
       if (est(',')) err('Affecte un seul objet par ligne (les affectations multiples sont hors programme).');
       if (est(':')) err('Élément inattendu : « : ».');
       if (c.t === 'appel') return [{ t: 'appel', e: c, l }];
-      if (c.t === 'meth' && ['close', 'write'].includes(c.nom)) return [{ t: 'fich', e: c, l }];
+      if (c.t === 'meth' && FICHIERS.includes(c.nom)) err(T.SANS_FICHIER, l);
       if (c.t === 'meth') err(`« .${c.nom}() » n'est pas pris en charge comme instruction.`, l);
       if (c.t === 'str') return [];
       err('Cette ligne ne fait rien : il manque peut-être « = » ou « print ».', l);
@@ -178,12 +180,6 @@
           else if (prendre('else')) { sinon = { b: bloc(), l: k }; break; } else break;
         }
         return [{ t: 'if', cas, sinon, l }];
-      }
-      if (prendre('try')) {
-        const b = bloc(), k = cur().ligne;
-        if (!prendre('except')) err('Il manque « except » après « try ».');
-        if (!est(':')) exiger('id');
-        return [{ t: 'try', b, x: bloc(), l, lx: k }];
       }
       if (prendre('while')) return [{ t: 'while', c: expr(), b: bloc(), l }];
       if (prendre('for')) {
@@ -216,43 +212,6 @@
     }
     const finLigne = () => { let k = p; while (tk[k].t !== 'nl' && tk[k].t !== 'eof') k++; return tk[k - 1].t; };
     const r = []; while (!est('eof')) r.push(...instr());
-    return finsDeFichier(r, err);
-  }
-
-  /* Fin de fichier : ramène les formes Python à un nœud { t: 'ff', c: conditions, f, b }
-     1) ch = f.readline() ; while ch != "": … ch = f.readline()
-     2) fini = False ; while not fini: try: x = load(f) … except: fini = True
-     3) fini = False ; while not fini: ch = f.readline() ; if ch == "": fini = True ; else: … */
-  function finsDeFichier(l, err) {
-    const txt = v => JSON.stringify(v, (k, y) => (k === 'l' ? undefined : y));
-    const vaut = (s, n, b) => s && s.t === 'aff' && s.c.t === 'var' && s.c.v === n && s.v.t === 'bool' && s.v.v === b;
-    const ligneDe = s => s && s.t === 'aff' && s.v.t === 'meth' && s.v.nom === 'readline' && s.v.o.t === 'var' ? s.v.o.v : null;
-    const chargeDe = s => s && s.t === 'aff' && s.v.t === 'appel' && s.v.f === 'load' && s.v.args.length === 1 && s.v.args[0].t === 'var' ? s.v.args[0].v : null;
-    const et = e => (e.t === 'bin' && e.op === 'and' ? [...et(e.g), ...et(e.d)] : [e]);
-    const vide = (e, op) => e.t === 'cmp' && e.ops.join() === op && e.x[1].t === 'str' && !e.x[1].v ? e.x[0] : null;
-    const r = [];
-    for (const s of l) {
-      if (s.t === 'try') err("« try » s'utilise seulement pour détecter la fin d'un fichier, dans « while not fin_fichier ».", s.l);
-      if (s.t !== 'while') { for (const o of [s, s.sinon, ...(s.cas || [])]) if (o && o.b) o.b = finsDeFichier(o.b, err); r.push(s); continue; }
-      const c = et(s.c), av = r[r.length - 1], f1 = ligneDe(av), der = s.b[s.b.length - 1];
-      if (c.length === 1 && f1 && vide(c[0], '!=') && txt(vide(c[0], '!=')) === txt(av.c) && der && txt(der) === txt(av)) {
-        r.pop(); r.push({ t: 'ff', c: [null], f: f1, b: finsDeFichier([{ ...av, l2: der.l }, ...s.b.slice(0, -1)], err), l: s.l }); continue;
-      }
-      let fait = false;
-      for (let i = 0; i < c.length && !fait; i++) {
-        const n = c[i].t === 'non' && c[i].e.t === 'var' ? c[i].e.v : c[i].t === 'cmp' && c[i].ops.join() === '==' && c[i].x[0].t === 'var' && c[i].x[1].t === 'bool' && !c[i].x[1].v ? c[i].x[0].v : null;
-        if (!n) continue;
-        const [a, b] = s.b; let corps = null, f = null;
-        if (s.b.length === 1 && a.t === 'try' && a.x.length === 1 && vaut(a.x[0], n, true)) { corps = a.b; f = chargeDe(a.b[0]); if (!f) err('Dans « try », commence par x = load(f).', a.l); }
-        else if (s.b.length === 2 && ligneDe(a) && b.t === 'if' && b.cas.length === 1 && b.sinon && vide(b.cas[0].c, '==') && txt(vide(b.cas[0].c, '==')) === txt(a.c) && b.cas[0].b.length === 1 && vaut(b.cas[0].b[0], n, true)) { corps = [a, ...b.sinon.b]; f = ligneDe(a); }
-        if (!corps) continue;
-        let k = r.length - 1; while (k >= 0 && !(r[k].t === 'aff' && r[k].c.t === 'var' && r[k].c.v === n)) k--;
-        if (k < 0 || !vaut(r[k], n, false)) err(`Il manque « ${n} = False » avant la boucle.`, s.l);
-        r.splice(k, 1); c[i] = null; fait = true;
-        r.push({ t: 'ff', c, f, b: finsDeFichier(corps, err), l: s.l });
-      }
-      if (!fait) { s.b = finsDeFichier(s.b, err); r.push(s); }
-    }
     return r;
   }
 
@@ -325,7 +284,7 @@
           return a === 'chaine' || b === 'chaine' ? 'chaine' : a === 'reel' || b === 'reel' ? 'reel' : a || b;
         }
         case 'appel': return { int: 'entier', len: 'entier', round: 'entier', randint: 'entier', ord: 'entier', float: 'reel', sqrt: 'reel', str: 'chaine', chr: 'chaine', input: 'chaine' }[e.f] || (e.f === 'abs' && e.args[0] ? typ(e.args[0]) : undefined);
-        case 'meth': return e.nom === 'copy' ? typ(e.o) : { readline: 'chaine', read: 'chaine', upper: 'chaine', find: 'entier' }[e.nom] || (/^is/.test(e.nom) ? 'booleen' : undefined);
+        case 'meth': return e.nom === 'copy' ? typ(e.o) : { upper: 'chaine', find: 'entier' }[e.nom] || (/^is/.test(e.nom) ? 'booleen' : undefined);
       }
     }
 
@@ -387,8 +346,7 @@
         case 'meth': {
           const c = x(e.o), a = e.args.map(q => x(q));
           if (e.nom === 'copy' && !a.length) return ex(e.o);
-          if (['readline', 'read'].includes(e.nom)) err(`Mets le résultat dans un objet : ch = ${c}.${e.nom}().`, e.l);
-          if (['readlines', 'writelines', 'seek', 'tell'].includes(e.nom)) err(`« .${e.nom}() » est hors programme : lis ou écris ligne par ligne.`, e.l);
+          if (FICHIERS.includes(e.nom)) err(T.SANS_FICHIER, e.l);
           if (e.nom === 'find' && a.length === 1) return [`Pos(${a[0]}, ${c})`, 9];
           if (e.nom === 'upper' && !a.length) return [`Majus(${c})`, 9];
           if (['isdecimal', 'isdigit', 'isnumeric'].includes(e.nom) && !a.length) return [`Estnum(${c})`, 9];
@@ -409,8 +367,7 @@
         case 'float': if (!e.args.length) return ['0.0', 9]; lu(e); { const a = args(e, 1, 'float')[0]; return txt(e.args[0]) ? [`Valeur(${a})`, 9] : ex(e.args[0]); }
         case 'input': err('« input » doit être seul, par exemple n = int(input("n = ")).', e.l); break;
         case 'print': err('« print » doit être seul sur sa ligne.', e.l); break;
-        case 'open': err('Écris : f = open("nom_du_fichier", "mode").', e.l); break;
-        case 'load': err('Mets le résultat dans un objet : x = load(f).', e.l); break;
+        case 'open': case 'load': case 'dump': err(T.SANS_FICHIER, e.l); break;
         case 'dict': err('Déclare un enregistrement ainsi : e = dict(nom=str(), moyenne=float()).', e.l); break;
         case 'range': err('« range » s\'utilise seulement avec « for ».', e.l); break;
         case 'array': err('Écris la déclaration ainsi : T = array([int()] * 20).', e.l); break;
@@ -512,35 +469,12 @@
       const l = s.l;
       if (s.t === 'multi' || s.t === 'aff' && s.v.t === 'appel' && refs.has(s.v.f)) return procedure(s, s.t === 'multi' ? s.c : [s.c]);
       switch (s.t) {
-        case 'ff': {
-          const c = s.c.map(q => (q ? (([u, k]) => (k < 3 || k === 4 ? `(${u})` : u))(ex(q)) : `NON Fin_fichier(${s.f})`)).join(' ET ');
-          return [L(`Tant que ${c} Faire`, l), ...dec(suite(s.b)), L('Fin Tant que', l)];
-        }
-        case 'fich': {
-          const f = x(s.e.o), a = s.e.args;
-          if (s.e.nom === 'close') return [L(`Fermer(${f})`, l)];
-          if (a.length !== 1) err('« write » reçoit un seul texte : colle les morceaux avec « + ».', l);
-          const e = a[0], nl = e.t === 'bin' && e.op === '+' && e.d.t === 'str' && e.d.v === '\n';
-          return [L(`${nl ? 'Ecrire_nl' : 'Ecrire'}(${f}, ${x(nl ? e.g : e)})`, l)];
-        }
         case 'aff': {
           const vf = s.v;
           if (vf.t === 'appel' && vf.f === 'dict') {
             if (s.c.t !== 'var') err('Déclare l\'enregistrement dans un objet : e = dict(nom=str(), moyenne=float()).', l);
             const cle = ctx.module + '|' + s.c.v, a = ctx.anciens.get(s.c.v), n = enregistrement(vf, choix[cle] && choix[cle].type || a && a.type);
             choix[cle] = { type: n }; ctx.vars.set(s.c.v, { k: 'rec:' + n }); return [];
-          }
-          if (vf.t === 'appel' && vf.f === 'open') {
-            const [p, q] = vf.args, mode = q ? q.v : 'r';
-            if (!p || vf.args.length > 2 || Object.keys(vf.kw).length || q && q.t !== 'str' || !/^[rwa]b?$/.test(mode)) err('Écris : f = open("nom_du_fichier", "mode"), avec le mode "r", "w", "a", "rb", "wb" ou "ab".', l);
-            if (s.c.t !== 'var') err('Le fichier va dans un objet simple, par exemple f.', l);
-            ctx.vars.set(s.c.v, { k: 'fichier' }); return [L(`Ouvrir(${p.t === 'str' ? `"${p.v}"` : x(p)}, ${x(s.c)}, "${mode}")`, l)];
-          }
-          const lit = vf.t === 'meth' && ['readline', 'read'].includes(vf.nom) && !vf.args.length ? [vf.nom === 'read' ? 'Lire' : 'Lire_ligne', vf.o] : vf.t === 'appel' && vf.f === 'load' && vf.args.length === 1 ? ['Lire', vf.args[0]] : null;
-          if (lit) {
-            let b = s.c; while (b.t === 'idx') b = b.o;
-            if (s.c.t !== 'var') ctx.modifies.add(b.v); else if (vf.t === 'meth') ctx.vars.set(b.v, { k: 'chaine' });
-            return [L(`${lit[0]}(${x(lit[1])}, ${x(s.c)})`, l, ...(s.l2 ? [s.l2] : []))];
           }
           const c = s.c, simple = c.t === 'var', e = entree(s.v), t = simple ? tableau(s.v) : null;
           if (t) { declarer(c.v, t); return []; }
@@ -556,7 +490,6 @@
         case 'appel': {
           const e = s.e;
           if (e.f !== 'print') {
-            if (e.f === 'dump') { if (e.args.length !== 2) err('Écris : dump(x, f).', l); return [L(`Ecrire(${x(e.args[1])}, ${x(e.args[0])})`, l)]; }
             if (e.f === 'input') err('Le résultat de « input » doit être mis dans un objet : x = input().', l);
             if (!defs.has(e.f)) { x(e); err(`Le résultat de « ${e.f} » n'est pas utilisé.`, l); }
             return [L(x(e), l)];
@@ -628,7 +561,7 @@
       const h = entetes.modules[nom], an = anciens(nom), vars = new Map();
       for (const q of params) {
         const t = q.ty && { int: 'entier', float: 'reel', str: 'chaine', bool: 'booleen' }[q.ty], a = an.get(q.n);
-        vars.set(q.n, t ? { k: t } : a && a.k ? { k: a.k === 'enregistrement' ? 'rec:' + a.type : a.k === 'fichier_texte' ? 'fichier' : a.k === 'caractere' ? 'chaine' : a.k, de: a.de === 'caractere' ? 'chaine' : a.de } : {});
+        vars.set(q.n, t ? { k: t } : a && a.k ? { k: a.k === 'enregistrement' ? 'rec:' + a.type : a.k === 'caractere' ? 'chaine' : a.k, de: a.de === 'caractere' ? 'chaine' : a.de } : {});
       }
       for (const [c, k] of constantes) { const i = c.indexOf('|'), n = c.slice(i + 1); if ((!i || c.slice(0, i) === nom) && !vars.has(n)) vars.set(n, { k: k === 'caractere' ? 'chaine' : k }); }
       ctx = { module: nom, vars, anciens: an, modifies: new Set(), h };
@@ -665,12 +598,6 @@
     let types = null;
     if (mods.length) try { types = T.deduire(assembler(null).map(q => q.s).join('\n'), choix, tdnt); } catch (e) { if (!(e instanceof T.ErreurAlgo)) throw e; }
     const lignes = assembler(types || {}), algo = lignes.map(q => q.s).join('\n') + '\n';
-    // types de fichiers à ajouter au TDNT : dump(e, f) -> Fiche = Fichier de Eleve
-    for (let k = 0; k < 5; k++) {
-      const q = T.traduire(algo, choix, tdnt).problemes.find(z => z.tdnt && z.tdnt.genre === 'fichier'); if (!q) break;
-      tdnt.push(T.proposerType(q.tdnt, tdnt));
-    }
-
     // types des objets saisis : int(input()) -> Entier, float(input()) -> Réel, input() -> Chaîne
     const res = T.traduire(algo, choix, tdnt);
     if (res.tdo) for (const [mod, nom, k] of saisies) {

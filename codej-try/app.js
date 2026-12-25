@@ -1,6 +1,8 @@
 (function () {
   'use strict';
   const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+  // Empreinte de pyodide.js : un fichier modifié est refusé. À refaire si la version change.
+  const EMPREINTE = 'sha384-0Tw0jFeRF+UzB1HbzjzDi5ZNMyMclQPHmYkEquv9V+lAj/rZBHxu1c35Uq28kDPo';
   const $ = id => document.getElementById(id), T = Traducteur, src = $('source'), py = $('source-py'), CLE = 'codej-editeur-v1';
   const el = (t, props, ...enf) => { const e = Object.assign(document.createElement(t), props); e.append(...enf); return e; };
   let choix = {}, tdnt = [], res = null, minuteur, courante = 0; // courante : ligne en pause (pas à pas)
@@ -10,15 +12,14 @@
   let dernierTdo = null, enCours = false, exercice = null; // exercice ouvert
 
   // Question ou message au milieu de l'écran : rend le texte saisi, true, ou null si l'élève annule
-  function demander({ titre, accent, texte, oui = "J'ai compris", non = 'Annuler', valeur, efface }) {
-    const d = $('demande'), v = $('dem-valeur');
+  function demander({ titre, accent, texte, oui = "J'ai compris", non = 'Annuler', efface }) {
+    const d = $('demande');
     $('dem-titre').replaceChildren(titre + ' ', el('span', { className: 'accent', textContent: accent })); $('dem-texte').textContent = texte;
     $('dem-oui').textContent = oui; $('dem-oui').classList.toggle('efface', !!efface); $('dem-non').textContent = non; $('dem-non').hidden = !non;
-    v.hidden = valeur === undefined; v.value = valeur || '';
-    d.showModal(); if (!v.hidden) { v.focus(); v.select(); } else $(efface ? 'dem-non' : 'dem-oui').focus();
+    d.showModal(); $(efface ? 'dem-non' : 'dem-oui').focus();
     return new Promise(ok => {
-      let r = null;
-      $('dem-form').onsubmit = e => { e.preventDefault(); r = v.hidden || v.value; d.close(); };
+      let r = false;
+      $('dem-form').onsubmit = e => { e.preventDefault(); r = true; d.close(); };
       $('dem-non').onclick = () => d.close(); d.onclose = () => ok(r);
     });
   }
@@ -163,7 +164,6 @@
   }
   $('plus-tab').onclick = () => ajouterType({ genre: 'tableau', dim: 1 }); $('plus-mat').onclick = () => ajouterType({ genre: 'tableau', dim: 2 });
   $('plus-enr').onclick = () => ajouterType({ genre: 'enregistrement' });
-  $('plus-fic').onclick = () => { const e = T.lireTdnt(tdnt).etat.find(t => t.genre === 'enregistrement'); ajouterType({ genre: 'fichier', de: e && 'rec:' + e.nom }); };
 
   // ---------- TDO, TDOG, TDOL ----------
   function tdo() {
@@ -178,11 +178,11 @@
           td.className = 'constante'; td.append(el('span', { textContent: 'Constante = ' + o.cst }), x);
         }
         else {
-          const cle = m.module + '|' + o.nom, compose = ['tableau', 'enregistrement', 'fichier'].includes(o.k), val = compose ? o.type || '' : o.k || '';
+          const cle = m.module + '|' + o.nom, compose = ['tableau', 'enregistrement'].includes(o.k), val = compose ? o.type || '' : o.k || '';
           const s = el('select', { id: 'type:' + cle, className: val ? '' : 'manque', disabled: enCours });
           s.setAttribute('aria-label', 'Type de ' + o.nom);
           if (!val) s.append(new Option(compose && !types.length ? "Déclare d'abord un type (TDNT)" : 'À préciser…', ''));
-          s.append(...Object.entries(T.TYPES).map(([v, t]) => new Option(t, v)), new Option('Fichier texte', 'fichier_texte'), ...types.map(t => new Option(t, 't:' + t)));
+          s.append(...Object.entries(T.TYPES).map(([v, t]) => new Option(t, v)), ...types.map(t => new Option(t, 't:' + t)));
           s.value = compose && val ? 't:' + val : val;
           s.onchange = () => { if (s.value) choix[cle] = s.value.startsWith('t:') ? { type: s.value.slice(2) } : { k: s.value }; maitre = 'algo'; traduire(); };
           td.append(s);
@@ -335,7 +335,7 @@
   let pyodide = null, stop = false, repondre = null, tampon = '', total = 0, trame = 0;
   function python() {
     if (!pyodide) pyodide = new Promise((ok, ko) => {
-      document.head.append(el('script', { src: PYODIDE + 'pyodide.js', onload: ok, onerror: () => ko(new Error('reseau')) }));
+      document.head.append(el('script', { src: PYODIDE + 'pyodide.js', integrity: EMPREINTE, crossOrigin: 'anonymous', onload: ok, onerror: () => ko(new Error('reseau')) }));
     }).then(() => loadPyodide({ indexURL: PYODIDE })).catch(e => { pyodide = null; throw e; });
     return pyodide;
   }
@@ -344,63 +344,10 @@
     if (tampon) { $('sortie').append(tampon); tampon = ''; $('console').scrollTop = 1e9; }
   }
   const message = (t, c) => { $('message').textContent = t; $('message').className = c || 'info'; $('console').scrollTop = 1e9; };
-  // ---------- Fichiers créés par les programmes ----------
-  const CLE_F = 'codej-editeur-fichiers', fichiers = new Map(), estTexte = n => !/\.(dat|bin)$/i.test(n);
-  let ouvert = null; // fichier affiché
-  try { for (const [n, d] of JSON.parse(localStorage.getItem(CLE_F) || '[]')) fichiers.set(n, Uint8Array.from(atob(d), c => c.charCodeAt(0))); } catch (e) { /* rien */ }
-  function garderFichiers() {
-    try { localStorage.setItem(CLE_F, JSON.stringify([...fichiers].map(([n, d]) => [n, btoa(Array.from(d, o => String.fromCharCode(o)).join(''))]))); return true; } catch (e) { return false; } // trop gros ou stockage bloqué
-  }
-  const decoder = d => { try { return new TextDecoder('utf-8', { fatal: true }).decode(d); } catch (e) { return null; } };
-  function telecharger(n) {
-    const u = URL.createObjectURL(new Blob([fichiers.get(n)])), a = el('a', { href: u, download: n }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
-  }
-  function dessinerFichiers() {
-    if (!fichiers.has(ouvert)) ouvert = null;
-    $('nb-fichiers').textContent = fichiers.size ? `(${fichiers.size})` : '';
-    $('liste-fichiers').replaceChildren(...(fichiers.size ? [...fichiers.keys()].map(n => {
-      const b = el('button', { textContent: n, disabled: enCours }); b.setAttribute('aria-expanded', n === ouvert);
-      b.onclick = () => { ouvert = n === ouvert ? null : n; dessinerFichiers(); }; return b;
-    }) : [el('p', { className: 'vide', textContent: 'Aucun fichier. Un programme peut en créer un avec Ouvrir("notes.txt", f, "w").' })]));
-    const z = $('vue-fichier'); z.replaceChildren(); if (!ouvert) return;
-    const n = ouvert, d = fichiers.get(n), dl = el('button', { textContent: 'Télécharger', disabled: enCours }), sup = el('button', { textContent: 'Supprimer', disabled: enCours });
-    dl.onclick = () => telecharger(n);
-    sup.onclick = async () => { if (!await demander({ titre: 'Supprimer le', accent: 'fichier ?', texte: `« ${n} » sera effacé définitivement.`, oui: 'Supprimer', efface: true })) return; fichiers.delete(n); garderFichiers(); dessinerFichiers(); };
-    const texte = estTexte(n) ? decoder(d) : null, corps = el('div');
-    if (texte !== null) {
-      const t = el('textarea', { value: texte, spellcheck: false, readOnly: enCours, rows: Math.min(8, Math.max(3, texte.split('\n').length)) }); t.setAttribute('aria-label', 'Contenu de ' + n);
-      t.oninput = () => { fichiers.set(n, new TextEncoder().encode(t.value)); garderFichiers(); }; corps.append(t);
-    } else {
-      corps.textContent = 'Lecture du fichier…';
-      python().then(p => {
-        if (enCours) { corps.textContent = 'Le contenu sera visible à la fin de l\'exécution.'; return; }
-        const r = Executeur.contenu(p, d), rec = r && r[0] && typeof r[0] === 'object' && !Array.isArray(r[0]), dire = v => (typeof v === 'boolean' ? (v ? 'Vrai' : 'Faux') : typeof v === 'object' ? JSON.stringify(v) : String(v));
-        if (!r) corps.textContent = 'Le contenu de ce fichier ne peut pas être affiché.';
-        else if (!r.length) corps.textContent = 'Fichier vide.';
-        else corps.replaceChildren(el('table', {}, el('tr', {}, el('th', { textContent: 'N°' }), ...(rec ? Object.keys(r[0]) : ['Valeur']).map(c => el('th', { textContent: c }))),
-          ...r.map((v, i) => el('tr', {}, el('td', { textContent: i + 1 }), ...(rec ? Object.keys(r[0]).map(c => v && v[c]) : [v]).map(q => el('td', { textContent: dire(q) }))))));
-      }).catch(() => { corps.textContent = "Python n'a pas pu être chargé : vérifie ta connexion Internet."; });
-    }
-    z.append(el('div', { className: 'rang' }, el('strong', { textContent: n }), dl, sup), corps);
-  }
-  $('nouveau-fichier').onclick = async () => {
-    const n = (await demander({ titre: 'Nouveau', accent: 'fichier texte', texte: 'Donne un nom au fichier.', oui: 'Créer', valeur: 'notes.txt' }) || '').trim().split(/[\\/]/).pop(); if (!n || n === '.' || n === '..') return;
-    if (!fichiers.has(n)) fichiers.set(n, new Uint8Array()); ouvert = n; garderFichiers(); dessinerFichiers();
-    const t = $('vue-fichier').querySelector('textarea'); if (t) t.focus();
-  };
-  $('importer').onclick = () => $('import').click();
-  $('import').onchange = async e => {
-    for (const f of e.target.files) {
-      if (f.size > 1e6) { await demander({ titre: 'Fichier', accent: 'trop grand', texte: `« ${f.name} » dépasse 1 Mo.`, non: '' }); continue; }
-      if (fichiers.has(f.name) && !await demander({ titre: 'Remplacer le', accent: 'fichier ?', texte: `« ${f.name} » existe déjà. Son contenu sera remplacé.`, oui: 'Remplacer', efface: true })) continue;
-      fichiers.set(f.name, new Uint8Array(await f.arrayBuffer())); ouvert = f.name;
-    }
-    e.target.value = ''; garderFichiers(); dessinerFichiers();
-  };
+  try { localStorage.removeItem('codej-editeur-fichiers'); } catch (e) { /* les fichiers des programmes n'existent plus */ }
 
   let auto = null; // saisies d'un test rejoué pas à pas
   const hote = {
-    fichiers,
     ecrire(t) { tampon += t; total += t.length; if (!trame) trame = requestAnimationFrame(vider); return total < 100000; },
     lire() {
       vider();
@@ -466,8 +413,8 @@
   $('arreter').onclick = () => { stop = true; if (repondre) repondre(Executeur.STOP); if (suivre) suivre(Executeur.STOP); };
   function verrouiller(v) { // pendant l'exécution, le programme ne doit pas changer
     enCours = v; $('exemples').disabled = $('executer').disabled = $('pas').disabled = $('ouvrir-exercices').disabled = v; $('arreter').disabled = !v;
-    for (const b of document.querySelectorAll('#symboles button, #panneau-tdo button, #panneau-tdo input, #panneau-tdo textarea, #panneau-tdo select, #fichiers .boutons button, #exercice button:not(#ex-replier)')) b.disabled = v;
-    dessinerFichiers(); montrer();
+    for (const b of document.querySelectorAll('#symboles button, #panneau-tdo button, #panneau-tdo input, #panneau-tdo textarea, #panneau-tdo select, #exercice button:not(#ex-replier)')) b.disabled = v;
+    montrer();
   }
   async function lancer(pas, saisies) {
     if (enCours) return;
@@ -485,7 +432,6 @@
       if (stop) { message('Exécution arrêtée.'); return; }
       $('etat').textContent = 'En cours…';
       const r = await Executeur.executer(p, exec, hote); vider(); finPause();
-      if (!garderFichiers()) console.warn('Fichiers non gardés dans le navigateur');
       if (r.fin === 'erreur') { message((r.ligne ? `Ligne ${r.ligne} : ` : '') + r.message, 'erreur'); erreur = r.ligne; }
       else message(r.fin === 'ok' ? 'Programme terminé.' : 'Exécution arrêtée.');
     } catch (e) {
@@ -623,6 +569,5 @@
   try { garde = JSON.parse(localStorage.getItem(CLE)); } catch (e) { /* rien */ }
   const reprise = X.liste.find(x => x.id === suivi.ouvert);
   if (reprise) ouvrir(reprise); else charger(garde && garde.code ? garde : EXEMPLES[0]);
-  dessinerFichiers();
   python().catch(() => {}); // préchargement ; en cas d'échec, nouvel essai au clic sur Exécuter
 })();

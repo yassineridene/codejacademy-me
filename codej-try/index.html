@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<!-- La page ne charge que ses propres fichiers et Python (Pyodide) : aucun code étranger, aucun envoi ailleurs. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/pyodide/v314.0.8/full/; connect-src 'self' https://cdn.jsdelivr.net/pyodide/v314.0.8/full/; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Codej Try · Écris et exécute tes algorithmes | Codej Academy</title>
 <meta name="description" content="Codej Try : écris ton algorithme, vois sa traduction en Python, exécute-le pas à pas et entraîne-toi avec des exercices corrigés automatiquement.">
@@ -45,7 +47,7 @@
 </dialog>
 <dialog id="demande" aria-labelledby="dem-titre" aria-describedby="dem-texte">
   <div class="choix-tete"><h2 id="dem-titre"></h2></div>
-  <form id="dem-form"><p id="dem-texte"></p><input id="dem-valeur" autocomplete="off" spellcheck="false" aria-labelledby="dem-titre">
+  <form id="dem-form"><p id="dem-texte"></p>
     <div class="boutons"><button type="button" id="dem-non">Annuler</button><button id="dem-oui" class="principal"></button></div></form>
 </dialog>
 <main>
@@ -83,7 +85,7 @@
     <div class="defile">
       <h3>TDNT <small>nouveaux types</small></h3>
       <div id="tdnt"></div>
-      <div class="boutons"><button id="plus-tab">+ Tableau</button><button id="plus-mat">+ Matrice</button><button id="plus-enr">+ Enregistrement</button><button id="plus-fic">+ Fichier</button></div>
+      <div class="boutons"><button id="plus-tab">+ Tableau</button><button id="plus-mat">+ Matrice</button><button id="plus-enr">+ Enregistrement</button></div>
       <div id="tdo"></div>
       <h3>Ajouter une constante</h3>
       <form id="nouvelle-cst"><input id="cst-nom" placeholder="PI" aria-label="Nom de la constante" autocomplete="off" spellcheck="false"> = <input id="cst-valeur" placeholder="3.14" aria-label="Valeur de la constante" autocomplete="off" spellcheck="false"><button>Ajouter</button></form>
@@ -93,14 +95,6 @@
   <section class="console">
     <div class="titre"><h2>Exécution</h2><span id="etat"></span></div>
     <div id="console" tabindex="0"><span id="sortie"></span><form id="saisie" hidden><input id="valeur" autocomplete="off" aria-label="Valeur à saisir"></form><div id="message"></div></div>
-    <details id="fichiers">
-      <summary>Fichiers <span id="nb-fichiers"></span></summary>
-      <div class="contenu">
-        <div class="boutons"><button id="nouveau-fichier">+ Fichier texte</button><button id="importer">Importer</button><input id="import" type="file" multiple hidden></div>
-        <div id="liste-fichiers"></div>
-        <div id="vue-fichier"></div>
-      </div>
-    </details>
   </section>
 </main>
 <script src="traducteur.js"></script>

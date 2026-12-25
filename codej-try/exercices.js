@@ -1,4 +1,4 @@
-/* Fichier fabriqué par professeur/construire.js : ne pas le modifier à la main */
+/* Fichier fabriqué par l'Espace professeur : ne pas le modifier à la main */
 window.EXERCICES = {
 classes: {"2sc":"2e année Sciences","2info":"2e année Informatique","3sc":"3e année Scientifique","3info":"3e année Informatique","bacsc":"Bac Scientifique","bacinfo":"Bac Informatique"},
 chapitres: {"1":"Structures de données et bases","2":"Fonctions prédéfinies","3":"Conditionnelles","4":"Itératives","5":"Tableaux","6":"Sous-programmes","7":"Tris","8":"Recherche","9":"Matrices","10":"Dictionnaires (enregistrements)","12":"Récursivité","13":"Algorithmes récurrents","14":"Algorithmes arithmétiques","16":"Révision"},

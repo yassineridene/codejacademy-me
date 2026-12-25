@@ -131,13 +131,6 @@ section { display: flex; flex-direction: column; min-width: 0; min-height: 0; ba
 #saisie { display: inline; } #valeur { font: inherit; background: #ffffff14; color: #ffe08a; border: 0; border-bottom: 2px solid #ffe08a; border-radius: 4px 4px 0 0; padding: 0 8px; width: 190px; }
 #sortie .entree { color: #ffe08a; }
 #message { margin-top: 8px; font-family: var(--corps); } #message:empty { margin: 0; } #message.erreur { color: #ffb8b0; } #message.info { color: var(--vif); }
-#fichiers { flex: none; font-size: 14px; background: var(--carte); }
-#fichiers summary { padding: 8px 14px; cursor: pointer; font-weight: 500; } #fichiers summary:focus-visible { outline-offset: -2px; } #fichiers .contenu { max-height: 17vh; min-height: 120px; overflow: auto; padding: 2px 14px 12px; }
-#liste-fichiers { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } #liste-fichiers button { font-family: var(--mono); } #liste-fichiers [aria-expanded=true] { border-color: var(--bleu); background: var(--lien); }
-#liste-fichiers .vide { padding: 0; }
-#vue-fichier .rang { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; } #vue-fichier strong { margin-right: auto; font-family: var(--mono); }
-#vue-fichier textarea { width: 100%; font: 14px/20px var(--mono); border: 1px solid var(--trait-f); border-radius: 8px; padding: 6px 10px; resize: vertical; }
-#vue-fichier table { border-collapse: collapse; } #vue-fichier th, #vue-fichier td { border: 1px solid var(--trait); padding: 3px 10px; text-align: left; } #vue-fichier th { background: var(--creux); } #vue-fichier td { font-family: var(--mono); }
 
 /* ---------- Exercice ouvert ---------- */
 #exercice { flex: none; margin: 12px 14px 0; }
@@ -185,7 +178,6 @@ dialog[open] { display: flex; flex-direction: column; } dialog::backdrop { backg
 /* ---------- Question au milieu de l'écran ---------- */
 #demande { width: min(480px, calc(100vw - 24px)); height: fit-content; margin: auto; }
 #demande h2 { font-size: 23px; } #dem-form { padding: 20px 26px 22px; } #dem-texte { margin: 0 0 20px; font-size: 15.5px; line-height: 1.6; }
-#dem-valeur { width: 100%; margin: -6px 0 20px; font: 15px var(--mono); border: 1px solid var(--trait-f); border-radius: 14px; padding: 9px 14px; }
 #dem-form .boutons { justify-content: flex-end; } #dem-form button { min-height: 42px; padding-inline: 20px; }
 .principal.efface { background: var(--rouge); border-color: var(--rouge); box-shadow: 0 8px 22px -8px #b3261ea6; } .principal.efface:hover:enabled { background: #8f1d17; border-color: #8f1d17; }
 

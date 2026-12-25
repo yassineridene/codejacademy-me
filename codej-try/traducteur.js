@@ -100,23 +100,23 @@
   PREDEF.racine_carree = PREDEF.racinecarree = PREDEF.racine_carre = PREDEF.racine = PREDEF.racinecarre;
   const RESERVES = new Set(('False None True and as assert async await break class continue def del elif else except finally for from ' +
     'global if import in is lambda nonlocal not or pass raise return try while with yield print input int float str len round abs ord chr ' +
-    'range array randint sqrt bool object dict open load dump _t _lire _p _c _v _fin').split(' '));
+    'range array randint sqrt bool object dict open _t _lire _p _c _v').split(' '));
 
   // ---------- Types ----------
+  const SANS_FICHIER = 'Le travail avec les fichiers n\'existe pas dans Codej Try.';
   const TYPES = { entier: 'Entier', reel: 'Réel', booleen: 'Booléen', caractere: 'Caractère', chaine: 'Chaîne de caractères' };
   const typeSimple = x => /^entiers?$/.test(x) ? 'entier' : /^reels?$/.test(x) ? 'reel' : /^booleen/.test(x) ? 'booleen' :
     /^chaines?( de caracteres?)?$/.test(x) ? 'chaine' : /^caracteres?$/.test(x) ? 'caractere' : null;
   // Un enregistrement de type Eleve a pour genre « rec:Eleve »
   const estRec = k => !!k && k.startsWith('rec:');
-  const nomK = k => TYPES[k] || (estRec(k) ? k.slice(4) : k === 'fichier' ? 'Fichier' : 'Tableau');
+  const nomK = k => TYPES[k] || (estRec(k) ? k.slice(4) : 'Tableau');
   const racine = c => c.t === 'var' ? c.nom : racine(c.base); // T[i].nom -> T
   const estMotCle = nom => { const n = sansAccent(nom); return MOTS.some(([, re]) => { re.lastIndex = 0; const m = re.exec(n); return m && m[0].length === n.length; }); };
 
-  // TDNT : « Tab = Tableau de 30 Entier », « Mat = Tableau de 10 * 5 Réel », « Fiche = Fichier de Eleve »,
+  // TDNT : « Tab = Tableau de 30 Entier », « Mat = Tableau de 10 * 5 Réel »,
   // « Eleve = Enregistrement (retour à la ligne) nom : Chaîne (retour à la ligne) moy : Réel (retour à la ligne) Fin »
   const RE_TDNT = /^\s*([a-z_][a-z0-9_]*)\s*=\s*tableau\s+de\s+(\d+)\s*(?:lignes?\s*)?(?:[*x×]\s*(\d+)\s*(?:colonnes?\s*)?)?(?:de\s+|d['’]\s*)?([a-z][a-z0-9_ ]*?)\s*$/;
   const RE_ENREG = /^\s*([a-z_][a-z0-9_]*)\s*=\s*enregistrement(?![a-z0-9_])([\s\S]*)$/;
-  const RE_FICHIER = /^\s*([a-z_][a-z0-9_]*)\s*=\s*fichier\s+(?:de\s+|d['’]\s*)?([a-z][a-z0-9_ ]*?)\s*$/;
   function lireChamps(corps) {
     const n = sansAccent(corps), f = /(?:^|[\s;])fin[\s;]*$/.exec(n), champs = new Map();
     if (!f) return { erreur: 'Un enregistrement se termine par Fin.' };
@@ -137,8 +137,8 @@
   function lireTdnt(lignes) {
     const types = new Map(), etat = [], L = (lignes || []).map(l => { const t = l.normalize('NFC'); return { t, n: sansAccent(t) }; });
     const un = ({ t, n }) => {
-      const e = RE_ENREG.exec(n), f = !e && RE_FICHIER.exec(n), g = e || f || RE_TDNT.exec(n);
-      if (!g) return { erreur: /=\s*fichier/.test(n) ? 'Écris par exemple : Fiche = Fichier de Entier, ou Fiche = Fichier de Eleve.' : 'Écris par exemple : Tab = Tableau de 30 Entier, ou Mat = Tableau de 10 * 10 Entier.' };
+      const e = RE_ENREG.exec(n), g = e || RE_TDNT.exec(n);
+      if (!g) return { erreur: /=\s*fichier/.test(n) ? SANS_FICHIER : 'Écris par exemple : Tab = Tableau de 30 Entier, ou Mat = Tableau de 10 * 10 Entier.' };
       const nom = t.trim().slice(0, g[1].length), cle = g[1];
       if (estMotCle(nom) || typeSimple(cle) || ['tableau', 'fichier', 'enregistrement', 'texte'].includes(cle)) return { erreur: `« ${nom} » est déjà un mot de l'algorithme : choisis un autre nom.` };
       if (types.has(cle)) return { erreur: `« ${nom} » est déclaré deux fois.` };
@@ -147,15 +147,12 @@
         const c = lireChamps(t.slice(t.length - g[2].length)); if (c.erreur) return c;
         ty = { genre: 'enregistrement', nom, champs: c.champs };
       } else {
-        const texte = !!f && g[2] === 'texte', el = f ? g[2] : g[4], rec = types.get(el);
-        const de = texte ? 'chaine' : typeSimple(el) || (rec && rec.genre === 'enregistrement' ? 'rec:' + rec.nom : null);
+        const el = g[4], rec = types.get(el);
+        const de = typeSimple(el) || (rec && rec.genre === 'enregistrement' ? 'rec:' + rec.nom : null);
         if (!de) return { erreur: `Type d'élément inconnu : « ${el} ». Utilise Entier, Réel, Booléen, Caractère, Chaîne, ou un enregistrement déclaré dans le TDNT.` };
-        if (f) ty = { genre: 'fichier', nom, de, texte };
-        else {
-          const nb = +g[2], m = g[3] ? +g[3] : null;
-          if (!nb || m === 0 || nb * (m || 1) > 10000) return { erreur: 'La taille doit être comprise entre 1 et 10000 éléments.' };
-          ty = { genre: 'tableau', nom, de, n: nb, m, dim: m ? 2 : 1 };
-        }
+        const nb = +g[2], m = g[3] ? +g[3] : null;
+        if (!nb || m === 0 || nb * (m || 1) > 10000) return { erreur: 'La taille doit être comprise entre 1 et 10000 éléments.' };
+        ty = { genre: 'tableau', nom, de, n: nb, m, dim: m ? 2 : 1 };
       }
       types.set(cle, ty); return ty;
     };
@@ -175,10 +172,10 @@
   // Ligne de TDNT proposée : { genre, dim, de, champs } -> « Tab = Tableau de 20 Entier »
   function proposerType(p, tdnt) {
     const pris = (tdnt || []).map(l => (/^\s*([a-z_][a-z0-9_]*)/.exec(sansAccent(l.normalize('NFC'))) || [])[1]);
-    const base = p.genre === 'enregistrement' ? 'Enreg' : p.genre === 'fichier' ? 'Fiche' : p.dim === 2 ? 'Mat' : 'Tab', t = k => k === 'chaine' ? 'Chaîne' : k ? nomK(k) : 'Entier';
+    const base = p.genre === 'enregistrement' ? 'Enreg' : p.dim === 2 ? 'Mat' : 'Tab', t = k => k === 'chaine' ? 'Chaîne' : k ? nomK(k) : 'Entier';
     let n = base, k = 1; while (pris.includes(sansAccent(n))) n = base + ++k;
     if (p.genre === 'enregistrement') return `${n} = Enregistrement\n${(p.champs || [['nom', 'chaine'], ['moyenne', 'reel']]).map(([c, q]) => `    ${c} : ${t(q)}`).join('\n')}\nFin`;
-    return p.genre === 'fichier' ? `${n} = Fichier de ${t(p.de)}` : `${n} = Tableau de ${p.n || (p.dim === 2 ? '10' : '20')}${p.dim === 2 ? ' * ' + (p.m || 10) : ''} ${t(p.de)}`;
+    return `${n} = Tableau de ${p.n || (p.dim === 2 ? '10' : '20')}${p.dim === 2 ? ' * ' + (p.m || 10) : ''} ${t(p.de)}`;
   }
 
   // ---------- Mots proches ----------
@@ -317,13 +314,13 @@
             } else args.push(expr());
           } while (prendre(','));
           exiger(')', `Parenthèse non fermée : il manque « ) » avant ${lib(cur())}.`);
-          if (end !== null) return { t: 'ecrire', nl: end === '\\n', reste: end === '\\n' ? null : end, args, end: true, mot: t.t, ligne };
+          if (end !== null) return { t: 'ecrire', nl: end === '\\n', reste: end === '\\n' ? null : end, args, ligne };
           // Ecrire(..., "\n") équivaut à Ecrire_nl(...)
           const d = args[args.length - 1], fin = t.t === 'ECRIRE' && d && d.t === 'str' && d.v === '\\n';
           // Ecrire(x, " ") reste sur la ligne -> print(x, end=" ")
           const reste = t.t === 'ECRIRE' && args.length > 1 && d.t === 'str' && /^ *$/.test(d.v) ? d.v : null;
-          const ote = fin || reste !== null ? args.pop() : null; // gardé pour Ecrire(fichier, "\n")
-          return { t: 'ecrire', nl: fin || t.t === 'ECRIRENL', reste, args, ote, mot: t.t, ligne };
+          if (fin || reste !== null) args.pop();
+          return { t: 'ecrire', nl: fin || t.t === 'ECRIRENL', reste, args, ligne };
         }
         case 'LIRE': {
           p++; const cibles = [];
@@ -410,7 +407,7 @@
       const s = mots.join(' '), brut = bruts.join(' ');
       const decl = types && types.get(s);
       if (decl && decl.genre === 'enregistrement') return { k: 'rec:' + decl.nom };
-      if (decl && decl.genre === 'fichier' || s === 'fichier texte') return { k: 'fichier', de: decl ? decl.de : 'chaine', texte: !decl || decl.texte, type: decl ? decl.nom : null };
+      if (/^fichier\b/.test(s)) err(SANS_FICHIER, l);
       if (decl) return { k: 'tableau', de: decl.de, n: decl.n, m: decl.m, dim: decl.dim, type: decl.nom };
       if (/^tableau\b/.test(s)) {
         const n = s.match(/\d+/g) || [];
@@ -459,57 +456,17 @@
       modules.push(m);
     }
     if (!modules.some(m => m.genre === 'ALGO')) err('Il manque le programme principal : « Algorithme nom », « Début », « Fin ».', 1);
-    normaliser(modules, err);
+    refuserFichiers(modules, err);
     return modules;
   }
 
-  // ---------- Fichiers ----------
-  const FICHIERS = { ouvrir: 'Ouvrir', fermer: 'Fermer', lire_ligne: 'Lire_ligne', fin_fichier: 'Fin_fichier' };
   const visite = (o, f) => { if (!o || typeof o !== 'object') return; if (o.t) f(o); for (const k in o) visite(o[k], f); };
-  // Lire(f, x) et Ecrire(f, x) s'écrivent comme au clavier et à l'écran : on repère d'abord les objets qui sont des fichiers
-  function normaliser(modules, err) {
-    const fcts = new Map(modules.filter(m => m.genre !== 'ALGO').map(m => [m.nom, m]));
-    const appels = [];
-    for (const m of modules) {
-      m.fichiers = new Set(m.params.filter(q => q.type && q.type.k === 'fichier').map(q => q.nom));
-      visite(m.corps, o => {
-        if (o.t !== 'appel') return;
-        if (fcts.has(o.nom)) return appels.push([m, fcts.get(o.nom), o.args]);
-        const k = sansAccent(o.nom), a = k === 'ouvrir' ? o.args[1] : FICHIERS[k] && o.args[0];
-        if (a && a.t === 'var') m.fichiers.add(a.nom);
-      });
-    }
-    for (let bouge = true; bouge;) {
-      bouge = false;
-      for (const [m, f, args] of appels) args.forEach((a, i) => {
-        const q = f.params[i]; if (!q || a.t !== 'var' || m.fichiers.has(a.nom) === f.fichiers.has(q.nom)) return;
-        m.fichiers.add(a.nom); f.fichiers.add(q.nom); bouge = true;
-      });
-    }
-    const convertir = (m, l) => l.forEach((s, i) => {
-      const f = a => a && a.t === 'var' ? a : err('Le fichier est désigné par son nom logique, par exemple f.', s.ligne);
-      const cible = a => a && ['var', 'idx', 'champ'].includes(a.t) ? a : err('La valeur lue dans un fichier va dans un objet.', s.ligne);
-      if (s.t === 'proc' && !fcts.has(s.appel.nom)) {
-        const k = sansAccent(s.appel.nom), a = s.appel.args, L = s.ligne;
-        if (k === 'ouvrir') {
-          if (a.length !== 3) err('Écris : Ouvrir("nom_du_fichier", f, "mode").', L);
-          if (a[2].t !== 'str' || !/^[rwa]b?$/.test(a[2].v)) err('Mode inconnu. Fichier texte : "r", "w" ou "a". Fichier de données : "rb", "wb" ou "ab".', L);
-          l[i] = { t: 'ouvrir', chemin: a[0], f: f(a[1]), mode: a[2].v, ligne: L };
-        } else if (k === 'fermer') { if (a.length !== 1) err('Écris : Fermer(f).', L); l[i] = { t: 'fermer', f: f(a[0]), ligne: L }; }
-        else if (k === 'lire_ligne') { if (a.length !== 2) err('Écris : Lire_ligne(f, ch).', L); l[i] = { t: 'lireF', f: f(a[0]), cibles: [cible(a[1])], parLigne: true, ligne: L }; }
-      } else if (s.t === 'lire' && s.cibles[0].t === 'var' && m.fichiers.has(s.cibles[0].nom)) {
-        if (s.cibles.length < 2) err(`Il manque l'objet qui reçoit la valeur : Lire(${s.cibles[0].nom}, x).`, s.ligne);
-        l[i] = { t: 'lireF', f: s.cibles[0], cibles: s.cibles.slice(1), ligne: s.ligne };
-      } else if (s.t === 'ecrire' && s.args[0] && s.args[0].t === 'var' && m.fichiers.has(s.args[0].nom)) {
-        if (s.end) err('« end= » sert à l\'écran, pas dans un fichier.', s.ligne);
-        const v = [...s.args.slice(1), ...(s.ote ? [s.ote] : [])], nl = s.mot === 'ECRIRENL';
-        if (v.length > 1) err('Dans un fichier, écris un seul élément à la fois. Pour un texte, colle les morceaux avec « + ».', s.ligne);
-        if (!v.length && !nl) err(`Il manque la valeur à écrire : Ecrire(${s.args[0].nom}, x).`, s.ligne);
-        l[i] = { t: 'ecrireF', f: s.args[0], e: v[0] || null, nl, ligne: s.ligne };
-      }
-      for (const b of [s.corps, s.sinon && s.sinon.corps, ...(s.cas || []).map(c => c.corps)]) if (b) convertir(m, b);
-    });
-    for (const m of modules) convertir(m, m.corps);
+
+  // ---------- Fichiers : retirés de Codej Try ----------
+  const FICHIERS = ['ouvrir', 'fermer', 'lire_ligne', 'fin_fichier'];
+  function refuserFichiers(modules, err) {
+    const noms = new Set(modules.map(m => m.nom));
+    for (const m of modules) visite(m.corps, o => { if (o.t === 'appel' && !noms.has(o.nom) && FICHIERS.includes(sansAccent(o.nom))) err(SANS_FICHIER, o.ligne); });
   }
 
   // ---------- Analyse des objets (TDO) ----------
@@ -524,8 +481,7 @@
     // entier = true : l'objet entier est remplacé (pas seulement une case ou un champ)
     const ecrit = (l, n, entier) => {
       const c = x => entier ? x.t === 'var' && x.nom === n : racine(x) === n;
-      return l.some(s => s.t === 'aff' ? c(s.c) : s.t === 'lire' ? s.cibles.some(c) : s.t === 'lireF' ? s.cibles.some(c) || !entier && s.f.nom === n :
-        s.t === 'ouvrir' || !entier && ['ecrireF', 'fermer'].includes(s.t) ? s.f.nom === n :
+      return l.some(s => s.t === 'aff' ? c(s.c) : s.t === 'lire' ? s.cibles.some(c) :
         s.t === 'pour' && s.v === n || s.t === 'proc' && fcts.has(s.appel.nom) && s.appel.args.some((a, i) => { const q = fcts.get(s.appel.nom).params[i]; return recu(a, q) && ['var', 'idx', 'champ'].includes(a.t) && (entier ? q.remplace && c(a) : c(a)); }) ||
         [s.corps, s.sinon && s.sinon.corps, ...(s.cas || []).map(c => c.corps)].some(b => b && ecrit(b, n, entier)));
     };
@@ -539,10 +495,6 @@
         case 'ecrire': return s.args.some(a => lit(a, n)) ? 'lu' : null;
         case 'aff': return lit(s.e, n) || s.c.t !== 'var' && lit(s.c, n) ? 'lu' : s.c.nom === n ? 'ecrit' : null;
         case 'lire': for (const c of s.cibles) { if (c.t !== 'var' && lit(c, n)) return 'lu'; if (c.nom === n) return 'ecrit'; } return null;
-        case 'ouvrir': return lit(s.chemin, n) ? 'lu' : s.f.nom === n ? 'ecrit' : null;
-        case 'fermer': return s.f.nom === n ? 'lu' : null;
-        case 'ecrireF': return s.f.nom === n || lit(s.e, n) ? 'lu' : null;
-        case 'lireF': if (s.f.nom === n) return 'lu'; for (const c of s.cibles) { if (c.t !== 'var' && lit(c, n)) return 'lu'; if (c.nom === n) return 'ecrit'; } return null;
         case 'retourner': return lit(s.e, n) ? 'lu' : null;
         case 'si': return s.cas.some(c => lit(c.cond, n)) ? 'lu' : branches([...s.cas.map(c => c.corps), ...(s.sinon ? [s.sinon.corps] : [])], n, !!s.sinon);
         case 'selon': return lit(s.e, n) ? 'lu' : branches([...s.cas.map(c => c.corps), ...(s.sinon ? [s.sinon.corps] : [])], n, !!s.sinon);
@@ -558,10 +510,9 @@
       return null;
     }
     for (let k = 0; k <= mods.length; k++) for (const m of mods) for (const q of m.params) q.sortie = q.adr && q.modifie && premiere(m.corps, q.nom) === 'ecrit';
-    return premiere;
   }
-  // Le paramètre @ est rendu par return ; tableau, champ et fichier ouvert changent déjà par référence
-  const rendu = (f, q) => { const v = f.env.get(q.nom); return !!q.adr && q.modifie && v.k !== 'tableau' && (!(estRec(v.k) || v.champs || v.k === 'fichier') || q.remplace); };
+  // Le paramètre @ est rendu par return ; tableau et champ changent déjà par référence
+  const rendu = (f, q) => { const v = f.env.get(q.nom); return !!q.adr && q.modifie && v.k !== 'tableau' && (!(estRec(v.k) || v.champs) || q.remplace); };
 
   function analyser(modules, choix, types) {
     const problemes = [], fcts = new Map();
@@ -570,7 +521,7 @@
     };
     for (const m of modules) if (m.genre !== 'ALGO') {
       if (fcts.has(m.nom)) signaler('erreur', `Le module « ${m.nom} » est défini deux fois.`, m.ligne);
-      if (PREDEF[sansAccent(m.nom)] || FICHIERS[sansAccent(m.nom)]) signaler('erreur', `« ${m.nom} » est déjà une fonction prédéfinie : choisis un autre nom.`, m.ligne);
+      if (PREDEF[sansAccent(m.nom)]) signaler('erreur', `« ${m.nom} » est déjà une fonction prédéfinie : choisis un autre nom.`, m.ligne);
       fcts.set(m.nom, m);
     }
     for (const m of modules) {
@@ -580,7 +531,8 @@
         if (q.type) m.fixes.add(q.nom);
       }
     }
-    const premiere = passages(modules, fcts), parAdresse = rendu;
+    const parAdresse = rendu;
+    passages(modules, fcts);
     let final = false, m;
     // Constantes : rangées là où elles servent. Utilisée dans le programme principal -> TDOG (visible partout) ;
     // utilisée seulement dans des modules -> TDOL de chacun d'eux ; pas encore utilisée -> programme principal
@@ -610,12 +562,11 @@
       if (c && !v.choisi && m.defs.get(nom) !== 'param') {
         const t = c.type && types.get(sansAccent(c.type));
         if (t) { poser(v, t); v.choisi = true; m.fixes.add(nom); }
-        else if (c.k === 'fichier_texte') { Object.assign(v, { k: 'fichier', texte: true, de: 'chaine', choisi: true }); m.fixes.add(nom); }
-        else if (c.k && c.k !== 'tableau') { v.k = c.k; v.choisi = true; m.fixes.add(nom); }
+        else if (TYPES[c.k]) { v.k = c.k; v.choisi = true; m.fixes.add(nom); }
       }
       return v;
     };
-    const poser = (v, t) => t.genre === 'enregistrement' ? Object.assign(v, { k: 'rec:' + t.nom }) : t.genre === 'fichier' || t.k === 'fichier' ? Object.assign(v, { k: 'fichier', de: t.de, texte: t.texte, type: t.nom || t.type }) : Object.assign(v, { k: 'tableau', de: t.de, n: t.n, m: t.m, dim: t.dim, type: t.nom || t.type });
+    const poser = (v, t) => t.genre === 'enregistrement' ? Object.assign(v, { k: 'rec:' + t.nom }) : Object.assign(v, { k: 'tableau', de: t.de, n: t.n, m: t.m, dim: t.dim, type: t.nom || t.type });
     // Une ou deux dimensions ?
     function dimension(e, v) {
       const d = e.j ? 2 : 1, nom = e.base.nom;
@@ -676,13 +627,6 @@
       if (ecriture) fusion({ k: t }, 'k', k, true, `${nom}.${e.champ}`, e.ligne, true);
       return t;
     }
-    function fichier(e) { // objet fichier déjà ouvert
-      const v = vue(e.nom);
-      if (final && !m.defs.has(e.nom)) signaler('erreur', `Le fichier « ${e.nom} » n'est pas ouvert : écris d'abord Ouvrir("nom_du_fichier", ${e.nom}, "mode").`, e.ligne);
-      if (!v.k) v.k = 'fichier';
-      else if (final && v.k !== 'fichier') signaler('erreur', `« ${e.nom} » est de type ${nomK(v.k)}, pas un fichier.`, e.ligne);
-      return v;
-    }
     function cible(e, k) {
       if (figee(racine(e), e.ligne)) return;
       if (e.t === 'champ') { champ(e, k, true); return; }
@@ -701,19 +645,12 @@
       }
     }
     function voisin(nom) {
-      const c = compact(nom), l = [...[...fcts.keys()], ...new Set(Object.values(PREDEF).map(f => f.n)), ...Object.values(FICHIERS)]
+      const c = compact(nom), l = [...[...fcts.keys()], ...new Set(Object.values(PREDEF).map(f => f.n))]
         .map(x => [distance(c, compact(x)), x]).sort((a, b) => a[0] - b[0])[0];
       return l && l[0] <= Math.max(1, Math.floor(c.length / 4)) ? ` Voulais-tu écrire « ${l[1]} » ?` : '';
     }
     function appel(e, commeProc) {
       const f = fcts.get(e.nom), sort = (a, i) => f && f.params[i] && parAdresse(f, f.params[i]) && f.params[i].sortie && ['var', 'idx', 'champ'].includes(a.t);
-      const cf = !f && sansAccent(e.nom);
-      if (cf === 'fin_fichier') {
-        if (e.args.length !== 1 || e.args[0].t !== 'var') { if (final) signaler('erreur', 'Écris : Fin_fichier(f).', e.ligne); }
-        else { fichier(e.args[0]); if (final && !e.ok) signaler('erreur', `Utilise Fin_fichier ainsi : « Tant que NON Fin_fichier(${e.args[0].nom}) Faire », et commence la boucle par une lecture dans « ${e.args[0].nom} ».`, e.ligne); }
-        return 'booleen';
-      }
-      if (FICHIERS[cf]) { if (final) signaler('erreur', `« ${e.nom} » s'écrit seul sur sa ligne.`, e.ligne); return; }
       if (f) e.args.forEach((a, i) => { // enregistrement rempli par le module : il doit exister avant l'appel
         const q = f.params[i], t = q && f.env.get(q.nom);
         if (q && q.adr && q.modifie && !q.sortie && a.t === 'var' && (estRec(t.k) || t.champs)) { if (!m.defs.has(a.nom)) m.defs.set(a.nom, 'champ'); vue(a.nom).init = true; }
@@ -747,14 +684,6 @@
           if (!q.sortie && figee(racine(a), e.ligne)) return;
           if (!q.sortie) { if (a.t === 'var') fusion(vue(a.nom), 'k', t.k, true, a.nom, e.ligne, m.fixes.has(a.nom)); else cible(a, t.k); }
           if (final && e.args.some((b, j) => j !== i && parAdresse(f, f.params[j]) && b.t === 'var' && b.nom === a.nom)) signaler('erreur', `« ${a.nom} » est donné deux fois par adresse à « ${f.nom} ».`, e.ligne);
-        }
-        if (t.k === 'fichier' && a.t === 'var') {
-          const v = vue(a.nom);
-          if (v.k === 'fichier') {
-            v.ligne = v.ligne || a.ligne;
-            for (const c of ['texte', 'type', 'de']) { if (v[c] === undefined || v[c] === null) v[c] = t[c]; if (t[c] === undefined || t[c] === null) t[c] = v[c]; }
-            if (final && (!!t.texte !== !!v.texte || t.type && v.type && t.type !== v.type)) signaler('attention', `« ${a.nom} » n'a pas le type de fichier attendu par « ${f.nom} ».`, e.ligne);
-          }
         }
         if (t.k === 'tableau' && a.t === 'var') {
           const v = vue(a.nom);
@@ -836,38 +765,6 @@
           s.types = s.args.map(typer);
           if (final && s.types.some(estRec)) signaler('erreur', 'Un enregistrement ne s\'affiche pas en une fois : écris ses champs, par exemple Ecrire(e.nom, e.moyenne).', s.ligne);
           break;
-        case 'ouvrir': {
-          const k = typer(s.chemin), v = vue(s.f.nom), texte = !s.mode.includes('b'); indice(s.chemin, 'chaine');
-          if (final && k && !estTxt(k)) signaler('erreur', 'Le nom du fichier est un texte, par exemple "eleves.txt".', s.ligne);
-          if (!m.defs.has(s.f.nom)) m.defs.set(s.f.nom, 'entier');
-          v.ligne = v.ligne || s.ligne; if (!v.k) v.k = 'fichier';
-          if (v.k === 'fichier' && v.texte === undefined) { v.texte = texte; if (texte) v.de = 'chaine'; }
-          if (final && v.k !== 'fichier') signaler('erreur', `« ${s.f.nom} » est de type ${nomK(v.k)}, pas un fichier : change son type dans le TDO.`, s.ligne);
-          else if (final && !!v.texte !== texte) signaler('erreur', v.texte ? `« ${s.f.nom} » est un fichier texte : son mode est "r", "w" ou "a".` : `« ${s.f.nom} » est un fichier de données : son mode est "rb", "wb" ou "ab".`, s.ligne);
-          break;
-        }
-        case 'fermer': fichier(s.f); break;
-        case 'lireF': {
-          const v = fichier(s.f);
-          for (const c of s.cibles) {
-            cible(c, v.texte ? 'chaine' : v.de); if (!v.texte && !v.de) fusion(v, 'de', cleType(m, c), false);
-            if (final && v.texte && !estTxt(cleType(m, c))) signaler('erreur', `Un fichier texte donne une chaîne : lis-la dans une chaîne, puis convertis-la avec Valeur(…).`, s.ligne);
-          }
-          if (final && s.parLigne && !v.texte) signaler('erreur', `« Lire_ligne » est réservé aux fichiers texte : écris Lire(${s.f.nom}, x).`, s.ligne);
-          if (final && !s.parLigne && v.texte && s.cibles.length > 1) signaler('erreur', `Lire(${s.f.nom}, ch) lit tout le fichier texte dans un seul objet. Pour une ligne : Lire_ligne(${s.f.nom}, ch).`, s.ligne);
-          s.texte = v.texte; break;
-        }
-        case 'ecrireF': {
-          const v = fichier(s.f), k = s.e ? typer(s.e) : 'chaine';
-          if (v.texte) {
-            if (s.e) indice(s.e, 'chaine');
-            if (final && k && !estTxt(k)) signaler('erreur', estRec(k) ? 'Dans un fichier texte, on écrit des chaînes : écris les champs un par un.' : 'Dans un fichier texte, on écrit une chaîne : utilise Convch(…) pour convertir le nombre.', s.ligne);
-          } else {
-            fusion(v, 'de', k, true, s.f.nom, s.ligne, !!v.type);
-            if (final && s.nl) signaler('erreur', `Un fichier de données n'a pas de lignes : écris Ecrire(${s.f.nom}, x).`, s.ligne);
-          }
-          s.texte = v.texte; break;
-        }
         case 'lire':
           for (const c of s.cibles) {
             cible(c);
@@ -889,17 +786,7 @@
         case 'pour':
           for (const x of [s.deb, s.fin]) { const k = typer(x); indice(x, 'entier'); if (final && k && k !== 'entier') signaler('erreur', 'Les bornes du « Pour » doivent être des entiers.', s.ligne); }
           cible({ t: 'var', nom: s.v, ligne: s.ligne }, 'entier'); corps(s.corps); break;
-        case 'tq': {
-          // Tant que NON Fin_fichier(f) [ET …] Faire, avec une lecture de f en premier
-          const et = e => e.t === 'bin' && e.op === 'ET' ? [...et(e.g), ...et(e.d)] : [e], c = et(s.cond), p = s.corps[0];
-          const ff = c.filter(e => e.t === 'non' && e.e.t === 'appel' && !fcts.has(e.e.nom) && sansAccent(e.e.nom) === 'fin_fichier' && e.e.args.length === 1);
-          if (ff.length === 1 && p && p.t === 'lireF' && p.f.nom === ff[0].e.args[0].nom && (p.parLigne || !vue(p.f.nom).texte)) {
-            ff[0].e.ok = true; s.ff = { cond: c, ici: ff[0], texte: vue(p.f.nom).texte };
-            if (final && s.ff.texte && p.cibles[0].t === 'var' && premiere(l.slice(l.indexOf(s) + 1), p.cibles[0].nom) === 'lu')
-              signaler('attention', `Après la boucle, « ${p.cibles[0].nom} » est vide en Python : garde la ligne utile dans un autre objet.`, s.ligne);
-          }
-        } // suite commune
-        condition(s.cond); corps(s.corps); break;
+        case 'tq': condition(s.cond); corps(s.corps); break;
         case 'repeter': corps(s.corps); condition(s.cond); break;
         case 'retourner':
           { const k = typer(s.e); if (m.retour) indice(s.e, m.retour.k);
@@ -913,16 +800,11 @@
     }
     // Un tableau sans type choisi prend le seul type du TDNT qui lui convient
     function attribuer() {
-      const conv = (v, t) => !v.de || v.de === t.de || v.de === 'entier' && t.de === 'reel' || v.de === 'caractere' && t.de === 'chaine';
       for (m of modules) for (const [nom, v] of m.env) {
         if (v.champs && (!v.k || v.k === 'tableau' && !v.de)) { // type d'enregistrement reconnu par ses champs
           const c = [...types.values()].filter(t => t.genre === 'enregistrement' && [...v.champs.keys()].every(x => t.champs.has(x)));
           const s = c.length ? c : [...types.values()].filter(t => t.genre === 'enregistrement' && [...v.champs.keys()].some(x => t.champs.has(x))); // un champ mal écrit
           if (s.length === 1) v[v.k ? 'de' : 'k'] = 'rec:' + s[0].nom;
-        }
-        if (v.k === 'fichier' && !v.texte && !v.type) {
-          const c = [...types.values()].filter(t => t.genre === 'fichier' && !t.texte && conv(v, t)), e = c.filter(t => t.de === v.de), t = e.length === 1 ? e[0] : c.length === 1 ? c[0] : null;
-          if (t) { poser(v, t); m.fixes.add(nom); }
         }
         if (v.k !== 'tableau' || v.type || v.inline) continue;
         const c = [...types.values()].filter(t => t.dim === (v.dim || 1) && (!v.de || v.de === t.de || v.de === 'entier' && t.de === 'reel' || v.de === 'caractere' && t.de === 'chaine'));
@@ -936,23 +818,6 @@
       const c = [...types.values()].filter(t => t.genre === 'enregistrement' && [...v.champs.keys()].every(x => t.champs.has(x))), quoi = v.k ? `« ${nom} » contient des enregistrements` : `« ${nom} » est un enregistrement`;
       problemes.push(c.length ? { gravite: 'erreur', ligne: v.ligne, message: `${quoi} : choisis son type dans le TDO (${c.map(t => t.nom).join(' ou ')}).` }
         : { gravite: 'erreur', ligne: v.ligne, tdnt: { genre: 'enregistrement', champs: [...v.champs].map(([x, k]) => [x, k || 'chaine']) }, message: `${quoi} : déclare d'abord son type dans le TDNT, avec ${v.champs.size > 1 ? 'les champs' : 'le champ'} ${[...v.champs.keys()].join(', ')}.` });
-    } else if (v.k === 'fichier' && !v.texte && !v.type && m.defs.has(nom) && m.defs.get(nom) !== 'param') {
-      const c = [...types.values()].filter(t => t.genre === 'fichier' && !t.texte);
-      if (!v.de && !c.length) problemes.push({ gravite: 'erreur', ligne: v.ligne || m.ligne, message: `Je ne connais pas le type des éléments de « ${nom} » : déclare un type dans le TDNT, par exemple Fiche = Fichier de Entier.` });
-      else problemes.push({ gravite: 'erreur', ligne: v.ligne || m.ligne, tdnt: !c.some(t => t.de === v.de) && v.de && { genre: 'fichier', de: v.de },
-        message: `« ${nom} » est un fichier de données : ` + (c.some(t => t.de === v.de) || !v.de ? `choisis son type dans le TDO (${c.map(t => t.nom).join(' ou ')}).` : `déclare d'abord un type dans le TDNT, par exemple Fiche = Fichier de ${nomK(v.de)}.`) });
-    }
-    for (m of modules) { // fichier jamais fermé, ligne lue comparée avec son retour à la ligne
-      const ouverts = new Map(), suivis = new Set(), lignes = new Set(), changes = new Set(), comp = [];
-      visite(m.corps, o => {
-        if (o.t === 'ouvrir') ouverts.set(o.f.nom, o.ligne); else if (o.t === 'fermer') suivis.add(o.f.nom);
-        else if (o.t === 'appel' && fcts.has(o.nom)) for (const a of o.args) { if (a.t === 'var') suivis.add(a.nom); }
-        else if (o.t === 'lireF' && o.parLigne && o.cibles[0].t === 'var') lignes.add(o.cibles[0].nom);
-        else if (o.t === 'aff' && o.c.t === 'var') changes.add(o.c.nom);
-        else if (o.t === 'cmp' && (o.op === '=' || o.op === '≠')) for (const [a, b] of [[o.g, o.d], [o.d, o.g]]) if (a.t === 'var' && !(b.t === 'str' && b.v === '')) comp.push([a.nom, o.ligne]);
-      });
-      for (const [f, l] of ouverts) if (!suivis.has(f) && m.defs.get(f) !== 'param') signaler('attention', `Le fichier « ${f} » n'est jamais fermé : ajoute Fermer(${f}).`, l);
-      for (const [n, l] of comp) if (lignes.has(n) && !changes.has(n)) signaler('conseil', `« ${n} » garde le retour à la ligne lu dans le fichier. Enlève-le avant de comparer : ${n} ← Sous_chaine(${n}, 0, Long(${n}) - 1).`, l);
     }
     for (m of modules) for (const [nom, v] of m.env) if (v.k === 'tableau' && !v.type && !(v.champs && !v.de)) {
       const q = m.params.find(x => x.nom === nom), quoi = v.dim === 2 ? 'une matrice' : 'un tableau', dims = v.dim === 2 ? '10 * 10' : '20';
@@ -966,7 +831,6 @@
     for (m of modules) {
       for (const q of m.params) {
         const vq = m.env.get(q.nom), tab = vq.k === 'tableau' || estRec(vq.k);
-        if (vq.k === 'fichier' && !(q.adr && m.genre === 'FONCTION' && q.remplace)) continue; // lire ou écrire avance dans le fichier : @ accepté, jamais imposé
         if (q.adr && !q.modifie) problemes.push({ gravite: 'conseil', ligne: m.ligne, adr: { nom: q.nom, mettre: false }, message: `Pas besoin de « @ » pour « ${q.nom} » : « ${m.nom} » ne change pas sa valeur.` });
         else if (q.adr && m.genre === 'FONCTION' && !tab) signaler('erreur', `Une fonction retourne un seul résultat : enlève le « @ » de « ${q.nom} », ou écris une procédure.`, m.ligne);
         else if (!q.adr && (tab && q.modifie || lu(m.corps, q.nom))) problemes.push({ gravite: 'conseil', ligne: m.ligne, adr: { nom: q.nom, mettre: true }, message: `« ${m.nom} » change « ${q.nom} » : ajoute « @ » pour que le programme appelant reçoive la nouvelle valeur.` });
@@ -990,10 +854,9 @@
   // pas = true : en plus, une pause _p / _c avant chaque instruction (exécution pas à pas)
   function generer(modules, executable, pas) {
     const lignes = [], carte = [], aussi = {}, imports = new Set(), fcts = new Map(modules.filter(m => m.genre !== 'ALGO').map(m => [m.nom, m]));
-    let m, niv = 0, boucles = 0; // boucles : lectures de fichier imbriquées
+    let m, niv = 0;
     const INIT = { reel: 'float()', booleen: 'bool()', chaine: 'str()', caractere: 'str()' };
     const vide = k => estRec(k) ? `dict(${[...m.types.get(sansAccent(k.slice(4))).champs].map(([c, t]) => `${c}=${INIT[t] || 'int()'}`).join(', ')})` : INIT[k] || 'int()';
-    const PICKLE = 'from pickle import load, dump';
     const out = (s, l) => { lignes.push('    '.repeat(niv) + s); carte.push(l || 0); };
     const PREC = { OU: 1, ET: 2, '+': 5, '-': 5, '*': 6, '/': 6, DIV: 6, MOD: 6 };
     const texte = v => JSON.stringify(v.replace(/\\n/g, '\n').replace(/\\t/g, '\t')); // "\n" = retour à la ligne
@@ -1021,7 +884,6 @@
         case 'bin': { const q = PREC[e.op]; return [`${x(e.g, q)} ${OPS[e.op] || e.op} ${x(e.d, q + 1)}`, q]; }
         case 'appel': {
           if (fcts.has(e.nom)) { const f = fcts.get(e.nom), s = `${e.nom}(${e.args.filter((a, i) => !(rendu(f, f.params[i]) && f.params[i].sortie)).map(a => x(a)).join(', ')})`; return executable ? [`(await ${s})`, 9] : [s, 9]; }
-          if (sansAccent(e.nom) === 'fin_fichier') return [`_fin(${x(e.args[0])})`, 9];
           const f = PREDEF[sansAccent(e.nom)];
           if (f.imp) imports.add(f.imp);
           return [f.py(...e.args.map((a, i) => x(a, f.prim && (i === 0 || f === PREDEF.pos && i === 1) ? 9 : 0))), f.prec || 9];
@@ -1069,7 +931,7 @@
     }
     function instr(s, message) {
       const l = s.ligne;
-      if (['ecrire', 'lire', 'aff', 'selon', 'retourner', 'proc', 'ouvrir', 'fermer', 'lireF', 'ecrireF'].includes(s.t)) pause(l);
+      if (['ecrire', 'lire', 'aff', 'selon', 'retourner', 'proc'].includes(s.t)) pause(l);
       switch (s.t) {
         case 'ecrire': {
           const a = s.args.map(e => x(e));
@@ -1110,16 +972,7 @@
           out(`for ${s.v} in range(${s.pas !== 1 ? `${d}, ${f}, ${s.pas}` : d === '0' ? f : `${d}, ${f}`}):`, l);
           return bloc(s.corps, true, l);
         }
-        case 'ouvrir': return out(`${x(s.f)} = open(${s.chemin.t === 'str' ? JSON.stringify(s.chemin.v) : x(s.chemin)}, "${s.mode}")`, l);
-        case 'fermer': return out(`${x(s.f)}.close()`, l);
-        case 'lireF':
-          if (!s.texte && !executable) imports.add(PICKLE);
-          return s.cibles.forEach(c => out(`${x(c)} = ${s.texte ? `${x(s.f)}.${s.parLigne ? 'readline' : 'read'}()` : `load(${x(s.f)})`}`, l));
-        case 'ecrireF':
-          if (!s.texte && !executable) imports.add(PICKLE);
-          return out(!s.texte ? `dump(${x(s.e)}, ${x(s.f)})` : `${x(s.f)}.write(${[s.e && !(s.nl && s.e.t === 'str' && !s.e.v) ? x(s.e, s.nl ? 5 : 0) : '', s.nl ? '"\\n"' : ''].filter(Boolean).join(' + ')})`, l);
         case 'tq':
-          if (s.ff && !executable) return jusquaFin(s, l);
           out(`while ${cond(s.cond, l)}:`, l); return bloc(s.corps, true);
         case 'repeter':
           // Le corps est écrit une fois avant la boucle : Répéter s'exécute toujours au moins une fois
@@ -1133,23 +986,6 @@
           return out(x(s.appel).replace(/^\((await .*)\)$/, '$1'), l);
         }
       }
-    }
-    // Python n'a pas de Fin_fichier : formes du document officiel d'implémentation
-    function jusquaFin(s, l) {
-      const p = s.corps[0], suitB = s.corps.slice(1), c = x(p.cibles[0]);
-      if (s.ff.texte && s.ff.cond.length === 1) { // ligne vide = fin du fichier texte
-        instr(p); out(`while ${c} != "":`, l);
-        niv++; suite(suitB); instr(p); niv--; return;
-      }
-      const fini = 'fin_fichier' + (boucles ? boucles + 1 : ''); boucles++;
-      out(`${fini} = False`, l);
-      out(`while ${s.ff.cond.map(e => e === s.ff.ici ? 'not ' + fini : x(e, 2)).join(' and ')}:`, l); niv++;
-      if (s.ff.texte) {
-        instr(p); out(`if ${c} == "":`, l); niv++; out(`${fini} = True`, l); niv--; out('else:', l); bloc(suitB);
-      } else {
-        out('try:', l); bloc(s.corps); out('except EOFError:', l); niv++; out(`${fini} = True`, l); niv--;
-      }
-      niv--; boucles--;
     }
     m = modules.find(q => q.genre === 'ALGO');
     for (const [nom, e] of m.constantes) out(`${nom} = ${x(e)}`, 0);
@@ -1193,7 +1029,7 @@
       module: cleModule(m), titre: m.genre === 'ALGO' ? 'Programme principal' : m.nom,
       tableau: modules.length === 1 ? 'TDO' : m.genre === 'ALGO' ? 'TDOG' : 'TDOL',
       objets: [...[...m.env].filter(([n, v]) => m.defs.has(n) || v.k === 'tableau').map(([nom, v]) => ({
-        nom, cst: v.cst, cle: v.cle, k: estRec(v.k) ? 'enregistrement' : v.k === 'fichier' && v.texte && !v.type ? 'fichier_texte' : v.k || null, de: v.de || null, n: v.n || null, m: v.m || null, dim: v.dim || 1, type: estRec(v.k) ? v.k.slice(4) : v.type || null,
+        nom, cst: v.cst, cle: v.cle, k: estRec(v.k) ? 'enregistrement' : v.k || null, de: v.de || null, n: v.n || null, m: v.m || null, dim: v.dim || 1, type: estRec(v.k) ? v.k.slice(4) : v.type || null,
         param: m.defs.get(nom) === 'param', adr: (m.params.find(q => q.nom === nom) || {}).adr, choisi: !!v.choisi
       })), ...(m.genre === 'ALGO' ? modules.filter(f => f.genre !== 'ALGO').map(f => ({ nom: f.nom, module: f.genre === 'FONCTION' ? 'Fonction' : 'Procédure' })) : [])]
     }));
@@ -1205,11 +1041,11 @@
   function deduire(source, choix, tdnt) {
     const { types } = lireTdnt(tdnt), modules = parser(source, types, true), r = {};
     analyser(modules, choix || {}, types);
-    const nomType = v => v.type || TYPES[v.k] || (estRec(v.k) ? v.k.slice(4) : v.k === 'fichier' && v.texte ? 'Fichier texte' : null);
+    const nomType = v => v.type || TYPES[v.k] || (estRec(v.k) ? v.k.slice(4) : null);
     for (const m of modules) if (m.genre !== 'ALGO') r[m.nom] = { params: m.params.map(q => nomType(m.env.get(q.nom))), retour: TYPES[m.deduit] || (estRec(m.deduit) ? m.deduit.slice(4) : null) };
     return r;
   }
 
-  const api = { traduire, deduire, lireTdnt, proposerType, lireConstante, texteConstante, estReserve: n => RESERVES.has(n), estRec, FICHIERS, typeSimple, estMotCle, sansAccent, compact, distance, TYPES, PREDEF, REGLAGES, ErreurAlgo };
+  const api = { traduire, deduire, lireTdnt, proposerType, lireConstante, texteConstante, estReserve: n => RESERVES.has(n), estRec, SANS_FICHIER, typeSimple, estMotCle, sansAccent, compact, distance, TYPES, PREDEF, REGLAGES, ErreurAlgo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Traducteur = api;
 })(typeof self !== 'undefined' ? self : this);

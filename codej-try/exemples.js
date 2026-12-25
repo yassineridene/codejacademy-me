@@ -151,58 +151,6 @@ Début
     Fin Pour
 Fin
 `, tdnt: ['Eleve = Enregistrement\n    nom : Chaîne\n    moyenne : Réel\nFin', 'Tab = Tableau de 30 Eleve'] },
-    { titre: 'Fichier texte', code: `Algorithme Prenoms
-Début
-    Ouvrir("prenoms.txt", f, "w")
-    Pour i de 1 à 3 Faire
-        Ecrire("Prénom : ")
-        Lire(p)
-        Ecrire_nl(f, p)
-    Fin Pour
-    Fermer(f)
-    nb ← 0
-    Ouvrir("prenoms.txt", f, "r")
-    Tant que NON Fin_fichier(f) Faire
-        Lire_ligne(f, ch)
-        ch ← Sous_chaine(ch, 0, Long(ch) - 1)
-        Ecrire(Majus(ch))
-        nb ← nb + 1
-    Fin Tant que
-    Fermer(f)
-    Ecrire("Nombre de lignes :", nb)
-Fin
-` },
-    { titre: 'Fichier d\'enregistrements', code: `Algorithme Admis
-Début
-    Remplir("eleves.dat", 3)
-    Afficher("eleves.dat")
-Fin
-
-Procédure Remplir(nph : Chaîne, n : Entier)
-Début
-    Ouvrir(nph, f, "wb")
-    Pour i de 1 à n Faire
-        Ecrire("Nom : ")
-        Lire(e.nom)
-        Ecrire("Moyenne : ")
-        Lire(e.moyenne)
-        Ecrire(f, e)
-    Fin Pour
-    Fermer(f)
-Fin
-
-Procédure Afficher(nph : Chaîne)
-Début
-    Ouvrir(nph, f, "rb")
-    Tant que NON Fin_fichier(f) Faire
-        Lire(f, e)
-        Si e.moyenne ≥ 10 Alors
-            Ecrire(e.nom, "est admis")
-        FinSi
-    Fin Tant que
-    Fermer(f)
-Fin
-`, tdnt: ['Eleve = Enregistrement\n    nom : Chaîne\n    moyenne : Réel\nFin', 'Fiche = Fichier de Eleve'] },
     { titre: 'Cercle (constante)', code: `Algorithme Cercle
 Début
     Ecrire("Rayon : ")
