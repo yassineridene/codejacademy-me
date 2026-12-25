@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codej Try · Écris et exécute tes algorithmes | Codej Academy</title>
+<meta name="description" content="Codej Try : écris ton algorithme, vois sa traduction en Python, exécute-le pas à pas et entraîne-toi avec des exercices corrigés automatiquement.">
+<link rel="canonical" href="https://codejacademy.me/codej-try/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Codej Academy">
+<meta property="og:title" content="Codej Try · Écris et exécute tes algorithmes">
+<meta property="og:description" content="De l'algorithme au Python, avec des exercices corrigés automatiquement.">
+<meta property="og:url" content="https://codejacademy.me/codej-try/">
+<meta property="og:image" content="https://codejacademy.me/og-image.jpg">
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 class="cache">Codej Try, l'éditeur d'algorithmes</h1>
+  <a class="marque" href="https://codejacademy.me/" aria-label="Codej Academy, retour au site"><img src="logo.png" alt=""><span>Codej<small>ACADEMY</small></span></a>
+  <nav aria-label="Site"><a href="https://codejacademy.me/">Accueil</a><a href="https://codejacademy.me/#cours">Les cours</a><a href="#" aria-current="page">Codej Try</a></nav>
+  <button id="ouvrir-exercices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>Exercices</button>
+  <label><select id="exemples" aria-label="Exemples"><option value="">Exemples</option></select></label>
+  <div class="lancer">
+  <button id="executer" class="principal" title="Ctrl + Entrée"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>Exécuter</button>
+  <button id="pas" title="F10"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l9-7zM19 5v14"/></svg>Pas à pas</button>
+  <button id="arreter" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>Arrêter</button>
+  </div>
+</header>
+<section id="exercice" hidden>
+  <div class="titre"><h2 id="ex-titre"></h2><div class="boutons"><button id="verifier" class="principal">Vérifier</button><button id="ex-correction" hidden>Voir la correction</button><button id="ex-recommencer">Recommencer</button><button id="ex-replier" aria-expanded="true">Réduire</button><button id="ex-quitter">Quitter l'exercice</button></div></div>
+  <div id="ex-corps">
+    <div id="ex-enonce"></div>
+    <div id="ex-resultats" role="status"></div>
+  </div>
+</section>
+<dialog id="liste-exercices" aria-labelledby="liste-titre">
+  <div class="choix-tete"><h2 id="liste-titre">Choisis ton <span class="accent">exercice</span></h2><label>Classe <select id="ex-classe"></select></label><button id="liste-fermer">Fermer</button></div>
+  <div class="choix-corps"><nav id="ex-chapitres" aria-label="Chapitres"></nav><div id="ex-liste"></div></div>
+</dialog>
+<dialog id="correction" aria-labelledby="cor-titre">
+  <div class="choix-tete"><h2 id="cor-titre"></h2><button id="cor-fermer">Fermer</button></div>
+  <div id="cor-corps"></div>
+</dialog>
+<dialog id="demande" aria-labelledby="dem-titre" aria-describedby="dem-texte">
+  <div class="choix-tete"><h2 id="dem-titre"></h2></div>
+  <form id="dem-form"><p id="dem-texte"></p><input id="dem-valeur" autocomplete="off" spellcheck="false" aria-labelledby="dem-titre">
+    <div class="boutons"><button type="button" id="dem-non">Annuler</button><button id="dem-oui" class="principal"></button></div></form>
+</dialog>
+<main>
+  <section class="algo">
+    <div class="titre"><h2>Algorithme</h2><div id="symboles" aria-label="Symboles"></div></div>
+    <div class="editeur">
+      <div id="numeros" class="numeros" aria-hidden="true"></div>
+      <div class="zone">
+        <div id="courante" hidden></div>
+        <pre id="couleurs" aria-hidden="true"></pre>
+        <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Ton algorithme"></textarea>
+      </div>
+    </div>
+    <div id="aide" aria-live="polite"></div>
+    <div id="problemes" class="problemes" role="status"></div>
+  </section>
+  <section class="python">
+    <div class="titre"><h2>Python <small>modifiable : l'algorithme suit</small></h2><button id="copier">Copier</button></div>
+    <div class="editeur">
+      <div id="numeros-py" class="numeros" aria-hidden="true"></div>
+      <div class="zone">
+        <div id="python" aria-hidden="true"></div>
+        <textarea id="source-py" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Programme Python"></textarea>
+      </div>
+    </div>
+    <div id="problemes-py" class="problemes" role="status" hidden></div>
+  </section>
+  <section class="tdo trace" id="trace" hidden>
+    <div class="titre"><h2>Trace des variables</h2><div class="boutons"><button id="suivant" class="principal" title="F10">Suivant</button><button id="continuer">Continuer sans pause</button></div></div>
+    <p id="info" role="status"></p>
+    <div id="variables"></div>
+  </section>
+  <section class="tdo" id="panneau-tdo">
+    <div class="titre"><h2>Déclarations</h2></div>
+    <div class="defile">
+      <h3>TDNT <small>nouveaux types</small></h3>
+      <div id="tdnt"></div>
+      <div class="boutons"><button id="plus-tab">+ Tableau</button><button id="plus-mat">+ Matrice</button><button id="plus-enr">+ Enregistrement</button><button id="plus-fic">+ Fichier</button></div>
+      <div id="tdo"></div>
+      <h3>Ajouter une constante</h3>
+      <form id="nouvelle-cst"><input id="cst-nom" placeholder="PI" aria-label="Nom de la constante" autocomplete="off" spellcheck="false"> = <input id="cst-valeur" placeholder="3.14" aria-label="Valeur de la constante" autocomplete="off" spellcheck="false"><button>Ajouter</button></form>
+      <p id="cst-erreur" role="alert" hidden></p>
+    </div>
+  </section>
+  <section class="console">
+    <div class="titre"><h2>Exécution</h2><span id="etat"></span></div>
+    <div id="console" tabindex="0"><span id="sortie"></span><form id="saisie" hidden><input id="valeur" autocomplete="off" aria-label="Valeur à saisir"></form><div id="message"></div></div>
+    <details id="fichiers">
+      <summary>Fichiers <span id="nb-fichiers"></span></summary>
+      <div class="contenu">
+        <div class="boutons"><button id="nouveau-fichier">+ Fichier texte</button><button id="importer">Importer</button><input id="import" type="file" multiple hidden></div>
+        <div id="liste-fichiers"></div>
+        <div id="vue-fichier"></div>
+      </div>
+    </details>
+  </section>
+</main>
+<script src="traducteur.js"></script>
+<script src="python.js"></script>
+<script src="aide.js"></script>
+<script src="executeur.js"></script>
+<script src="exemples.js"></script>
+<script src="correction.js"></script>
+<script src="exercices.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
