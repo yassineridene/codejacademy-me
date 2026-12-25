@@ -328,10 +328,9 @@
           return [ops.map((q, i) => `(${x(v[i], 5)} ${CMP[q]} ${x(v[i + 1], 5)})`).join(' ET '), 2];
         }
         case 'in': {
-          let d = e.d;
+          const d = e.d;
           if (d.t === 'appel' && d.f === 'range' && [1, 2].includes(d.args.length)) { const [a, b] = d.args.length === 1 ? [{ t: 'num', v: '0' }, d.args[0]] : d.args; return [`${x(e.e, 5)} ∈ [${x(a, 5)}..${borne(b, -1)}]`, 4]; }
-          if (d.t === 'str' && d.v) d = { t: 'liste', x: [...d.v].map(c => ({ t: 'str', v: c })) };
-          if (d.t === 'liste' && d.x.length) return [`${x(e.e, 5)} ∈ {${d.x.map(q => x(q, 5)).join(', ')}}`, 4];
+          if (d.t === 'liste' && d.x.length) return d.x.length > 1 ? [d.x.map(q => `(${x(e.e, 5)} = ${x(q, 5)})`).join(' OU '), 1] : [`${x(e.e, 5)} = ${x(d.x[0], 5)}`, 4]; // les ensembles ne sont pas au programme
           return [`Pos(${x(e.e)}, ${x(e.d)}) ≠ -1`, 4];
         }
         case 'bin': {

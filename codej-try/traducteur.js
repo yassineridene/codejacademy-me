@@ -265,7 +265,7 @@
     function comp() {
       const g = add(), o = cur();
       if (prendre('∈')) {
-        const f = est('{') ? '}' : est('[') ? ']' : err('Après « ∈ », écris un intervalle [1..9] ou un ensemble {"a", "b"}.');
+        const f = est('{') ? '}' : est('[') ? ']' : err('Après « ∈ », écris un intervalle, par exemple x ∈ [1..9].');
         p++;
         const items = [];
         do { const a = add(); items.push(prendre('..') ? [a, add()] : [a]); } while (prendre(','));

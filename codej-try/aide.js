@@ -15,7 +15,7 @@
     { m: 'Sinon', s: 'Si Condition Alors … Sinon … FinSi', r: 'Traitement si la condition est fausse.', py: 'else' },
     { m: 'Sinon Si', re: 'sinon[ _]*si', s: 'Sinon Si Condition Alors', r: 'Teste une autre condition si la précédente est fausse.', py: 'elif' },
     { m: 'FinSi', re: 'fin[ _]*si', s: 'Si Condition Alors … FinSi', r: 'Ferme le Si.', py: 'endif' },
-    { m: 'Selon', s: 'Selon x · 1, 2 : … · 3..5 : … · Sinon … · Fin Selon', r: 'Choisit un traitement selon la valeur du sélecteur.', py: 'match switch case' },
+    { m: 'Selon', s: 'Selon x · 1 : … · 2 : … · 3, 4, 5 : … · Sinon … · Fin Selon', r: 'Choisit un traitement selon la valeur du sélecteur.', py: 'match switch case' },
     { m: 'Fin Selon', re: 'fin[ _]*selon', s: 'Selon … Fin Selon', r: 'Ferme le Selon.' },
     { m: 'Pour', s: 'Pour i de Début à Fin [Pas = p] Faire … Fin Pour', r: 'Répète un nombre connu de fois. La valeur finale est comprise.', py: 'for' },
     { m: 'Pas', re: 'pas(?=\\s*=)', s: 'Pour i de 10 à 0 [Pas = -2] Faire', r: 'Avance du compteur à chaque tour (1 par défaut).', py: 'step' },
@@ -66,7 +66,7 @@
     '=': ['a = b', 'Comparaison : égal. Pour affecter, utilise ←.'], '≠': ['a ≠ b', 'Différent. Au clavier : <> ou !='],
     '<': ['a < b', 'Strictement inférieur.'], '>': ['a > b', 'Strictement supérieur.'],
     '≤': ['a ≤ b', 'Inférieur ou égal. Au clavier : <='], '≥': ['a ≥ b', 'Supérieur ou égal. Au clavier : >='],
-    '∈': ['x ∈ [1..9]   ou   c ∈ {"a", "b"}', 'Vrai si la valeur est dans l\'intervalle ou l\'ensemble.'],
+    '∈': ['x ∈ [1..9]   ou   c ∈ ["A".."Z"]', 'Vrai si la valeur est dans l\'intervalle, bornes comprises.'],
     '@': ['Procédure P(@T : Tab)', 'Passage par adresse : la procédure change la valeur de l\'objet du programme appelant.']
   };
   const C = MOTS.map(e => ({ ...e, exp: new RegExp('(?<![a-z0-9_])(?:' + (e.re || T.sansAccent(e.m)) + ')(?![a-z0-9_])', 'g'), cle: T.compact(e.m), py: (e.py || '').split(' ').filter(Boolean) }));
