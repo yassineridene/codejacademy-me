@@ -12,6 +12,7 @@
   function lexer(src) {
     const tk = [], pile = [0], L = src.normalize('NFC').split('\n');
     let par = 0;
+    const ouvertes = []; // lignes des parenthèses pas encore fermées
     const re = /[ \t]+|#.*|([\p{L}_][\p{L}\p{N}_]*)|(\d+(?:\.\d+)?|\.\d+)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(\*\*=|\/\/=|\*\*|\/\/|==|!=|<=|>=|\+=|-=|\*=|\/=|%=|->|[-+*\/%=<>()[\]{},:.;|])/uy;
     L.forEach((t, k) => {
       const ligne = k + 1;
@@ -33,11 +34,11 @@
           tk.push({ t: KW.has(m[1]) ? m[1] : 'id', v: m[1], ligne });
         } else if (m[2]) tk.push({ t: 'num', v: m[2].replace(/^\./, '0.'), ligne });
         else if (m[3]) tk.push({ t: 'str', v: m[3].slice(1, -1).replace(/\\(.)/g, (_, c) => ({ n: '\n', t: '\t' }[c] || c)), ligne });
-        else if (m[4]) { if ('([{'.includes(m[4])) par++; if (')]}'.includes(m[4])) par = Math.max(0, par - 1); tk.push({ t: m[4], v: m[4], ligne }); }
+        else if (m[4]) { if ('([{'.includes(m[4])) ouvertes.push(ligne); if (')]}'.includes(m[4])) ouvertes.pop(); par = ouvertes.length; tk.push({ t: m[4], v: m[4], ligne }); }
       }
       if (!par) tk.push({ t: 'nl', v: '', ligne });
     });
-    if (par) throw new ErreurPy('Une parenthèse ou un crochet n\'est pas fermé.', tk[tk.length - 1].ligne);
+    if (par) throw new ErreurPy('Une parenthèse ou un crochet n\'est pas fermé.', ouvertes[0]);
     const fin = L.length;
     while (pile.length > 1) { pile.pop(); tk.push({ t: 'dedent', ligne: fin }); }
     tk.push({ t: 'eof', v: '', ligne: fin });

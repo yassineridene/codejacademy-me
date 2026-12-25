@@ -6,6 +6,7 @@
   const $ = id => document.getElementById(id), T = Traducteur, src = $('source'), py = $('source-py'), CLE = 'codej-editeur-v1';
   const el = (t, props, ...enf) => { const e = Object.assign(document.createElement(t), props); e.append(...enf); return e; };
   let choix = {}, tdnt = [], res = null, minuteur, courante = 0; // courante : ligne en pause (pas à pas)
+  let panne = null;      // erreur du dernier programme lancé, jusqu'à la prochaine modification
   let maitre = 'algo';   // côté modifié en dernier : 'algo' ou 'py'
   let erreurPy = null;   // erreur dans le Python tapé par l'élève
   let liens = [];        // liens[i] : lignes de l'algorithme pour la ligne Python i
@@ -38,6 +39,7 @@
   const numLigne = t => t.value.slice(0, t.selectionStart).split('\n').length;
   function defiler() {
     $('couleurs').scrollTop = $('numeros').scrollTop = src.scrollTop; $('couleurs').scrollLeft = src.scrollLeft;
+    $('fautes').style.transform = `translateY(${-src.scrollTop}px)`;
     $('courante').style.top = 8 + (courante - 1) * 22 - src.scrollTop + 'px';
   }
   function defilerPy() { $('python').scrollTop = $('numeros-py').scrollTop = py.scrollTop; $('python').scrollLeft = py.scrollLeft; }
@@ -60,12 +62,14 @@
     colorer($('couleurs'), src.value + '\n\n', RE_ALGO);
     const g = {};
     if (res) for (const p of res.problemes) if (p.gravite !== 'conseil' && g[p.ligne] !== 'erreur') g[p.ligne] = p.gravite;
+    if (panne) g[panne.ligne] = 'erreur';
+    $('fautes').replaceChildren(...Object.keys(g).map(l => el('div', { className: g[l], style: `top:${10 + (l - 1) * 22}px` })));
     numeros('numeros', src.value, g);
     if (res) for (const p of res.problemes) if (p.gravite === 'conseil') { const d = $('numeros').children[p.ligne - 1]; d.classList.add('conseil'); d.title = d.title ? d.title + '\n' + p.message : p.message; }
     defiler();
   }
   function peindrePy() {
-    $('python').replaceChildren(...py.value.split('\n').map(t => { const d = el('div'); colorer(d, t, RE_PY); return d; }));
+    $('python').replaceChildren(...py.value.split('\n').map((t, i) => { const d = el('div', { className: erreurPy && erreurPy.ligne === i + 1 ? 'faute' : '' }); colorer(d, t, RE_PY); return d; }));
     numeros('numeros-py', py.value, erreurPy ? { [erreurPy.ligne]: 'erreur' } : {});
     defilerPy(); lier();
   }
@@ -80,17 +84,26 @@
     zp.replaceChildren(...(erreurPy ? [ligneProbleme({ gravite: 'erreur', ...erreurPy }, py, ['Annuler mes changements Python', () => { maitre = 'algo'; traduire(); }])]
       : algoFaux ? [el('p', { className: 'info', textContent: "Le Python se mettra à jour quand l'algorithme sera corrigé." })] : []));
     $('problemes').replaceChildren(...(erreurPy ? [el('p', { className: 'info', textContent: "Corrige d'abord l'erreur dans le Python : l'algorithme suivra." })]
-      : res.problemes.length ? res.problemes.map(p => ligneProbleme(p, src, p.algo ? ['Corriger', () => renommer(p)] : p.tdnt ? ['Déclarer ce type', () => ajouterType(p.tdnt)] : p.cst ? ['Constante ?', () => { $('cst-nom').value = p.cst; $('cst-valeur').focus(); $('nouvelle-cst').scrollIntoView({ block: 'nearest' }); }] : p.adr && [p.adr.mettre ? 'Ajouter @' : 'Enlever @', () => adresse(p)]))
+      : panne ? [ligneProbleme(panne, src)] : res.problemes.length ? res.problemes.map(p => ligneProbleme(p, src, p.algo ? ['Corriger', () => renommer(p)] : p.tdnt ? ['Déclarer ce type', () => ajouterType(p.tdnt)] : p.cst ? ['Constante ?', () => { $('cst-nom').value = p.cst; $('cst-valeur').focus(); $('nouvelle-cst').scrollIntoView({ block: 'nearest' }); }] : p.adr && [p.adr.mettre ? 'Ajouter @' : 'Enlever @', () => adresse(p)]))
         : [el('p', { textContent: 'Algorithme correct.' })]));
     if (res.tdo) { dernierTdo = res.tdo; tdo(); }
+    if (res.ok && !erreurPy && $('message').textContent.startsWith("Corrige d'abord")) message(''); // c'est corrigé
     etatTdnt(); aide();
   }
   function ligneProbleme(p, zone, action) {
-    const b = el('button', { className: p.gravite, textContent: (p.gravite === 'conseil' ? '💡 ' : '') + `Ligne ${p.ligne} : ${p.message}` });
+    const b = el('button', { className: p.gravite });
+    if (p.gravite === 'conseil') b.textContent = `💡 Ligne ${p.ligne} : ${p.message}`;
+    else b.append(el('b', { textContent: `Ligne ${p.ligne}` }), el('span', { className: 'cache', textContent: ' : ' }), el('span', { textContent: p.message }));
     b.onclick = () => aller(p.ligne, zone);
     if (!action) return b;
     const f = el('button', { className: 'faire', textContent: action[0] }); f.onclick = action[1];
     return el('div', { className: 'avec-bouton ' + p.gravite }, b, f);
+  }
+  // Au clic sur Exécuter ou Vérifier : amène l'élève à l'erreur qui bloque
+  function montrerErreur() {
+    const z = $(erreurPy ? 'problemes-py' : 'problemes'), s = z.closest('section');
+    z.scrollTop = 0; s.classList.remove('secoue'); void s.offsetWidth; s.classList.add('secoue');
+    z.scrollIntoView({ block: 'nearest' });
   }
   function renommer(p) { // nom de l'algorithme en un seul mot
     const l = src.value.split('\n');
@@ -106,7 +119,7 @@
 
   // ---------- Traductions ----------
   function traduire() { // algorithme -> Python
-    clearTimeout(minuteur); minuteur = 0;
+    clearTimeout(minuteur); minuteur = 0; panne = null;
     res = T.traduire(src.value, choix, tdnt);
     if (maitre === 'algo') {
       erreurPy = null;
@@ -116,7 +129,7 @@
     garder(); montrer();
   }
   function convertir() { // Python -> algorithme
-    clearTimeout(minuteur); minuteur = 0;
+    clearTimeout(minuteur); minuteur = 0; panne = null;
     const r = PythonVersAlgo.convertir(py.value, { algo: src.value, choix, tdnt, tdo: dernierTdo });
     if (r.ok) {
       erreurPy = null; src.value = r.algo; choix = r.choix; liens = r.liens;
@@ -313,8 +326,9 @@
     }
   });
 
-  document.addEventListener('keydown', e => { if (e.key === 'F10') { e.preventDefault(); if (suivre) suivre(''); else if (!enCours) lancer(true); } });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); lancer(false); } });
+  document.addEventListener('keydown', e => { if (e.key === 'F1') { e.preventDefault(); if (!document.querySelector('dialog[open]')) $('ouvrir-annexe').click(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'F10' && !document.querySelector('dialog[open]')) { e.preventDefault(); if (suivre) suivre(''); else if (!enCours) lancer(true); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !document.querySelector('dialog[open]')) { e.preventDefault(); lancer(false); } });
   for (const s of ['←', '≠', '≤', '≥', '∈']) { const b = el('button', { textContent: s, title: 'Insérer ' + s }); b.onclick = () => inserer(s); $('symboles').append(b); }
   EXEMPLES.forEach((x, i) => $('exemples').append(new Option(x.titre, i)));
   function charger(x) {
@@ -413,33 +427,33 @@
   $('arreter').onclick = () => { stop = true; if (repondre) repondre(Executeur.STOP); if (suivre) suivre(Executeur.STOP); };
   function verrouiller(v) { // pendant l'exécution, le programme ne doit pas changer
     enCours = v; $('exemples').disabled = $('executer').disabled = $('pas').disabled = $('ouvrir-exercices').disabled = v; $('arreter').disabled = !v;
-    for (const b of document.querySelectorAll('#symboles button, #panneau-tdo button, #panneau-tdo input, #panneau-tdo textarea, #panneau-tdo select, #exercice button:not(#ex-replier)')) b.disabled = v;
+    for (const b of document.querySelectorAll('#symboles button, #panneau-tdo button, #panneau-tdo input, #panneau-tdo textarea, #panneau-tdo select, #ex-quitter, #exercice button:not(#ex-replier)')) b.disabled = v;
     montrer();
   }
   async function lancer(pas, saisies) {
     if (enCours) return;
     auto = saisies ? [...saisies] : null;
     if (minuteur || !res) actualiser();
-    $('sortie').replaceChildren(); message('');
-    if (erreurPy) { message("Corrige d'abord l'erreur signalée sous le Python.", 'erreur'); return; }
-    if (!res.ok) { message("Corrige d'abord les erreurs signalées sous l'algorithme.", 'erreur'); return; }
+    $('sortie').replaceChildren(); message(''); panne = null;
+    if (erreurPy) { message("Corrige d'abord l'erreur signalée sous le Python.", 'erreur'); montrerErreur(); return; }
+    if (!res.ok) { message("Corrige d'abord les erreurs signalées sous l'algorithme.", 'erreur'); montrerErreur(); return; }
     stop = false; tampon = ''; total = 0; avant = [];
     verrouiller(true); document.body.classList.toggle('pas', pas);
-    const exec = pas ? res.pas : res.exec; let erreur = 0;
+    const exec = pas ? res.pas : res.exec; let erreur = null;
     try {
       $('etat').textContent = 'Chargement de Python… (plus long la première fois)';
       const p = await python();
       if (stop) { message('Exécution arrêtée.'); return; }
       $('etat').textContent = 'En cours…';
       const r = await Executeur.executer(p, exec, hote); vider(); finPause();
-      if (r.fin === 'erreur') { message((r.ligne ? `Ligne ${r.ligne} : ` : '') + r.message, 'erreur'); erreur = r.ligne; }
+      if (r.fin === 'erreur') { message((r.ligne ? `Ligne ${r.ligne} : ` : '') + r.message, 'erreur'); if (r.ligne) erreur = { gravite: 'erreur', ligne: r.ligne, message: r.message }; }
       else message(r.fin === 'ok' ? 'Programme terminé.' : 'Exécution arrêtée.');
     } catch (e) {
       vider(); console.error(e);
       message("Python n'a pas pu être chargé ou lancé. Vérifie ta connexion Internet puis réessaie.", 'erreur');
     } finally {
       finPause(); $('etat').textContent = ''; document.body.classList.remove('pas'); verrouiller(false);
-      if (erreur) aller(erreur);
+      if (erreur) { panne = erreur; montrer(); aller(erreur.ligne); }
     }
   }
   $('executer').onclick = () => lancer(false);
@@ -483,7 +497,7 @@
   function ouvrir(x) {
     if (minuteur) actualiser(); // garde d'abord le travail en cours
     exercice = x; suivi.ouvert = x.id; garderSuivi();
-    $('exercice').hidden = false; replier(false);
+    $('exercice').hidden = $('ex-quitter').hidden = false; $('choix-exemples').hidden = true; replier(false);
     $('ex-titre').replaceChildren(x.titre, el('small', { textContent: X.chapitres[x.ch] }));
     $('ex-enonce').replaceChildren(...[el('p', { textContent: x.enonce }), x.donnees && el('p', { textContent: x.donnees }), el('div', { id: 'ex-indices' }, ...indices(x)), el('p', { className: 'doux', textContent: "Exemple d'exécution :" }), el('pre', { textContent: x.exemple })].filter(Boolean));
     $('ex-resultats').replaceChildren(el('p', { className: 'doux', textContent: `Écris ton algorithme, essaie-le avec Exécuter, puis clique sur Vérifier : ${x.tests.length} tests seront lancés. Tes phrases peuvent être différentes de l'exemple. Si tu te trompes, des indices t'aideront. La correction sera disponible après la réussite ou ${ESSAIS} essais.` }));
@@ -492,7 +506,7 @@
   }
   function quitter() {
     if (minuteur) actualiser();
-    exercice = null; suivi.ouvert = ''; garderSuivi(); $('exercice').hidden = true; effacerConsole();
+    exercice = null; suivi.ouvert = ''; garderSuivi(); $('exercice').hidden = $('ex-quitter').hidden = true; $('choix-exemples').hidden = false; effacerConsole();
     let g = null; try { g = JSON.parse(localStorage.getItem(CLE)); } catch (e) { /* rien */ }
     charger(g && g.code ? g : EXEMPLES[0]);
   }
@@ -533,7 +547,7 @@
     if (enCours) return;
     if (minuteur || !res) actualiser();
     const x = exercice, z = $('ex-resultats'); replier(false);
-    if (erreurPy || !res.ok) { z.replaceChildren(phrase(erreurPy ? "Corrige d'abord l'erreur signalée sous le Python." : "Corrige d'abord les erreurs signalées sous l'algorithme.", 'faux')); return; }
+    if (erreurPy || !res.ok) { z.replaceChildren(phrase(erreurPy ? "Corrige d'abord l'erreur signalée sous le Python." : "Corrige d'abord les erreurs signalées sous l'algorithme.", 'faux')); montrerErreur(); return; }
     const oublis = Correction.regles(src.value, choix, x), lignes = []; let bons = 0, arrete = false;
     stop = false; verrouiller(true);
     try {
@@ -554,7 +568,7 @@
       const faux = lignes.findIndex(([, r]) => !r.ok), rejouer = faux >= 0 && el('button', { textContent: `Suivre le test ${faux + 1} pas à pas` });
       if (rejouer) rejouer.onclick = () => lancer(true, x.tests[faux].e);
       z.replaceChildren(...[
-        el('div', { className: 'bilan' }, phrase(reussi ? `Exercice réussi : ${bons} tests sur ${bons}.` : bons === x.tests.length ? 'Les résultats sont justes, mais il manque quelque chose.' : `${bons} test${bons > 1 ? 's' : ''} réussi${bons > 1 ? 's' : ''} sur ${x.tests.length}.`, reussi ? 'juste' : 'faux'), el('div', { className: 'jauge', ariaHidden: 'true' }, ...lignes.map(([, r]) => el('i', { className: r.ok ? 'ok' : '' }))), rejouer || ''),
+        el('div', { className: 'bilan ' + (reussi ? 'gagne' : bons === x.tests.length ? 'presque' : 'perdu') }, phrase(reussi ? `Exercice réussi : ${bons} tests sur ${bons}.` : bons === x.tests.length ? 'Les résultats sont justes, mais il manque quelque chose.' : `${bons} test${bons > 1 ? 's' : ''} réussi${bons > 1 ? 's' : ''} sur ${x.tests.length}.`, reussi ? 'juste' : 'faux'), el('div', { className: 'jauge', ariaHidden: 'true' }, ...lignes.map(([, r]) => el('i', { className: r.ok ? 'ok' : '' }))), rejouer || ''),
         ...oublis.map(t => phrase(t, 'faux')), !reussi && !vu && phrase(((n = (suivi.faits[x.id] || {}).essais || 0) => !n ? 'Écris ta solution avant de vérifier.' : n >= ESSAIS ? 'Tu peux maintenant voir la correction.' : `Essai ${n} sur ${ESSAIS} : lis l'indice sous l'énoncé. ${n < INDICES[1] ? 'Un autre viendra' : 'La correction sera disponible'} après l'essai ${n < INDICES[1] ? INDICES[1] : ESSAIS}.`)(), 'doux'), reussi && vu && phrase('Tu as ouvert la correction. Pour obtenir « Réussi », clique sur Recommencer et refais l\'exercice sans aide.', 'doux'),
         el('table', {}, el('tr', {}, ...['Test', 'Valeurs saisies', 'Résultat attendu', 'Ton résultat'].map(t => el('th', { textContent: t }))),
           ...lignes.map(([t, r], i) => el('tr', { className: r.ok ? '' : 'rate' }, el('td', { textContent: `${i + 1} ${r.ok ? '✓' : '✗'}` }), el('td', { textContent: t.e.join('  ') || 'aucune' }), el('td', { textContent: t.r }),
@@ -565,9 +579,63 @@
     } finally { verrouiller(false); }
   };
 
+  // ---------- Annexe : toutes les syntaxes, à l'adresse #annexe ----------
+  let fiches = null, annexeOuverteIci = false; // fiches : [bloc affiché, textes de recherche, lignes de tableau]
+  const cle = t => T.sansAccent(t.replace(/’/g, "'")).toLowerCase();
+  function dessinerAnnexe() {
+    const code = (titre, texte, re, classe) => { const p = el('pre'); if (re) colorer(p, texte, re); else p.textContent = texte; return el('div', { className: classe || '' }, el('h5', { textContent: titre }), p); };
+    const table = (tetes, lignes, classe) => el('table', { className: classe || '' }, el('thead', {}, el('tr', {}, ...tetes.map(t => el('th', { textContent: t })))), el('tbody', {}, ...lignes));
+    const cellule = (titre, t, re) => { const d = el('td'); d.dataset.titre = titre; if (re) { const c = el('code'); colorer(c, t, re); d.append(c); } else d.textContent = t; return d; };
+    fiches = [];
+    $('ann-corps').replaceChildren(...Annexe.PAGES.map(p => el('section', { id: 'ann:' + p.id }, el('h3', { textContent: p.t }), ...p.blocs.map(b => {
+      const python = b.x ? Annexe.python(b.x) : '', lignes = (b.f || []).map(l => {
+        const [ex, imp] = Annexe.ligneFonction(l), H = Annexe.FCT, py = cellule(H[4], ex, RE_PY); if (imp) py.append(el('small', { textContent: imp }));
+        return { tr: el('tr', {}, cellule(H[0], l[0], RE_ALGO), cellule(H[1], l[1]), cellule(H[2], l[2], RE_ALGO), cellule(H[3], l[3]), py), exact: cle(l[0]), fort: cle(l[0] + ' ' + l[1]), faible: cle(l.join(' ') + ' ' + ex + ' ' + (imp || '')) };
+      });
+      const e = el('article', {}, el('h4', { textContent: b.t }), ...[b.d && el('p', { textContent: b.d }), b.s && code('Syntaxe', b.s, RE_ALGO, 'syntaxe'),
+        b.f && table(Annexe.FCT, lignes.map(l => l.tr), 'fonctions'), b.tb && table(b.tb[0], b.tb[1].map(l => el('tr', {}, ...l.map((t, i) => cellule(b.tb[0][i], t))))),
+        b.x && el('div', { className: 'duo' }, code('Exemple', b.x.c, RE_ALGO), code('En Python', python, RE_PY)), b.x && b.x.a && code('Affichage', b.x.a, null, 'affichage'),
+        b.n && el('ul', {}, ...b.n.map(t => el('li', { textContent: t })))].filter(Boolean));
+      const fort = cle([p.t, b.t, b.k || ''].join(' ')); fiches.push({ e, lignes, exact: fort, fort, faible: cle([b.d, b.s, ...(b.n || []), ...(b.tb ? b.tb.flat(2) : []), b.x ? b.x.c : '', python].join(' ')) });
+      return e;
+    }))), el('p', { id: 'ann-rien', hidden: true }));
+    $('ann-sommaire').replaceChildren(...Annexe.PAGES.map(p => { const b = el('button', { textContent: p.t, id: 'som:' + p.id }); b.onclick = () => { $('ann-mot').value = ''; chercher(); $('ann:' + p.id).scrollIntoView(); situer(p.id); }; return b; }));
+    situer(Annexe.PAGES[0].id);
+  }
+  function situer(id) { for (const b of $('ann-sommaire').children) { const v = b.id === 'som:' + id; if (v && b.getAttribute('aria-current') !== 'true' && innerWidth <= 800) $('ann-sommaire').scrollLeft = b.offsetLeft - 12; b.setAttribute('aria-current', v); } }
+  // On montre d'abord les titres et les noms qui ont ce mot exact, sinon ceux qui commencent ainsi, sinon tout ce qui en parle
+  function chercher() {
+    const q = cle($('ann-mot').value).split(/\s+/).filter(Boolean).map(m => { const debut = /^[a-z0-9]/.test(m) ? '(?<![a-z0-9])' : '', r = debut + m.replace(/[^a-z0-9]/g, '\\$&'); return { exact: new RegExp(r + (/[a-z0-9]$/.test(m) ? '[sx]?(?![a-z0-9])' : '')), fort: new RegExp(r), faible: new RegExp(r) }; });
+    let n = 0;
+    for (const niveau of ['exact', 'fort', 'faible']) {
+      const dans = t => q.every(r => r[niveau].test(t)); n = 0;
+      for (const f of fiches) {
+        const tout = dans(f[niveau]), l = f.lignes.filter(x => { const v = tout || dans(x[niveau]); x.tr.hidden = !v; return v; }).length;
+        f.e.hidden = !tout && !l; n += f.lignes.length ? l : +tout;
+      }
+      if (n) break;
+    }
+    for (const s of $('ann-corps').querySelectorAll('section')) s.hidden = !s.querySelector('article:not([hidden])');
+    $('ann-rien').hidden = !!n; $('ann-rien').textContent = `Aucune syntaxe pour « ${$('ann-mot').value.trim()} ». Essaie un autre mot, par exemple boucle, chaîne ou tableau.`;
+    $('ann-nombre').textContent = !q.length || !n ? '' : n > 1 ? n + ' résultats' : '1 résultat'; $('ann-corps').scrollTop = 0; $('ann-sommaire').classList.toggle('cherche', !!q.length);
+  }
+  function annexe() { // l'adresse décide : le bouton Retour du navigateur ferme la page
+    const d = $('annexe'); if (location.hash !== '#annexe') { if (d.open) d.close(); return; }
+    if (!fiches) dessinerAnnexe();
+    if (!d.open) d.showModal();
+    $(matchMedia('(hover: hover)').matches ? 'ann-mot' : 'ann-corps').focus();
+  }
+  $('ouvrir-annexe').onclick = () => { annexeOuverteIci = true; location.hash = 'annexe'; };
+  $('ann-fermer').onclick = () => $('annexe').close();
+  $('annexe').onclose = () => { if (location.hash === '#annexe') { if (annexeOuverteIci) history.back(); else history.replaceState(null, '', location.pathname + location.search); } annexeOuverteIci = false; };
+  $('ann-mot').oninput = chercher;
+  $('ann-corps').addEventListener('scroll', () => { if ($('ann-mot').value.trim()) return; const h = $('ann-corps').getBoundingClientRect().top + 90, s = [...$('ann-corps').querySelectorAll('section')].filter(x => x.getBoundingClientRect().top < h).pop(); if (s) situer(s.id.slice(4)); });
+  addEventListener('hashchange', annexe);
+
   let garde = null;
   try { garde = JSON.parse(localStorage.getItem(CLE)); } catch (e) { /* rien */ }
   const reprise = X.liste.find(x => x.id === suivi.ouvert);
   if (reprise) ouvrir(reprise); else charger(garde && garde.code ? garde : EXEMPLES[0]);
+  annexe();
   python().catch(() => {}); // préchargement ; en cas d'échec, nouvel essai au clic sur Exécuter
 })();
